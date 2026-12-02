@@ -45,10 +45,10 @@
 | 多人游戏 | 客户端与服务器安装同一版本 |
 
 1. 安装 Fabric 与对应版本的 Fabric API。
-2. 从 [Releases](https://github.com/zzyhhuazhi-ops/PTCG-Craft/releases/latest) 下载 `ptcg-craft-0.8.6.jar`，放入游戏的 `mods` 文件夹。
+2. 从 [Releases](https://github.com/zzyhhuazhi-ops/PTCG-Craft/releases/latest) 下载最新正式版的模组 JAR，放入游戏实例的 `mods` 文件夹。多人对战时，客户端与服务端使用相同版本。
 3. 启动游戏，通过卡盒、手机和卡桌开始收藏与对战。
 
-内置缩略卡图即可游玩；高清原画需另装资源包。GitHub 自动生成的 Source code 压缩包用于开发，不是安装包。
+查看高清大图时，将所需年代的全部分包 ZIP 原样放入 `resourcepacks`，在游戏的「选项 → 资源包」中启用。德尔塔统御的 141 张卡图收录在 Mega 汉化高清资源包中。[下载 14 个年代高清资源包](https://github.com/zzyhhuazhi-ops/PTCG-Craft/releases/tag/v0.8.12)。GitHub 自动生成的 Source code 压缩包用于开发，不是安装包。
 
 ## 功能
 
