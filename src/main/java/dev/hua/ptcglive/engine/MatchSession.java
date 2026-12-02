@@ -28,7 +28,11 @@ public final class MatchSession {
     public record Snapshot(long revision, boolean practice, List<UUID> controllableSeats,
                            MatchClientView game, List<Option> options, Map<String, String> cardNames,
                            List<String> publicCues, String attackBlockZh, BattleGuidance guidance, List<BattleEventJournal.Event> events,
-                           ComputerOpponent computer) {
+                           ComputerOpponent computer,ServerMatch.HandArrivals arrivals) {
+        public Snapshot(long revision,boolean practice,List<UUID> seats,MatchClientView game,List<Option> options,
+                        Map<String,String> names,List<String> cues,String block,BattleGuidance guidance,List<BattleEventJournal.Event> events,ComputerOpponent computer) {
+            this(revision,practice,seats,game,options,names,cues,block,guidance,events,computer,null);
+        }
         public Snapshot {controllableSeats=List.copyOf(controllableSeats);options=List.copyOf(options);cardNames=Map.copyOf(cardNames);publicCues=List.copyOf(publicCues);events=events==null?null:List.copyOf(events);}
         public Snapshot(long revision,boolean practice,List<UUID> seats,MatchClientView game,List<Option> options,
                         Map<String,String> names,List<String> cues,String block,BattleGuidance guidance,List<BattleEventJournal.Event> events) {
@@ -144,7 +148,7 @@ public final class MatchSession {
             for (var card : player.lostZone()) names.put(card.definitionId(), name(card.definitionId()));
         }
         return new Snapshot(revision, practice, seats(connectionPlayer), game, List.copyOf(options), Map.copyOf(names),
-            publicCues, attackBlockReason(game,seat),match.battleGuidance(seat,options),match.publicEvents(),computer);
+            publicCues, attackBlockReason(game,seat),match.battleGuidance(seat,options),match.publicEvents(),computer,match.handArrivals(seat));
     }
     private String attackBlockReason(MatchClientView game, UUID seat) {
         if(seat==null)return "观战模式不能使用招式。";
@@ -978,8 +982,19 @@ public final class MatchSession {
                 if(player.equals(match.pendingChoicePlayer())&&match.hasPendingLuckyBonus(player)) {
                     result.add(new Action(ActionType.LUCKY_USE,"发动幸运奖励：将吉利蛋放到备战区并掷硬币",()->match.decideLuckyBonus(player,true)));
                     result.add(new Action(ActionType.LUCKY_SKIP,"不发动幸运奖励：将吉利蛋加入手牌",()->match.decideLuckyBonus(player,false)));
-                } else if (player.equals(match.pendingChoicePlayer())) for (int slot : view.prizeSlots())
-                    result.add(new Action(ActionType.PRIZE_PICK,"拿取背面朝上的奖赏卡：位置 " + (slot + 1), () -> match.takePrizeAt(player, slot)));
+                } else if (player.equals(match.pendingChoicePlayer())) {
+                    var slots=view.prizeSlots();
+                    for(int slot:slots)result.add(new Action(ActionType.PRIZE_PICK,"拿取背面朝上的奖赏卡：位置 " + (slot + 1), () -> match.takePrizeAt(player, slot)));
+                    int count=match.selectablePrizeCount(player);
+                    if(count>1 && slots.size()<=6)for(int mask=1;mask<(1<<slots.size());mask++) {
+                        if(Integer.bitCount(mask)!=count)continue;
+                        var selected=new ArrayList<Integer>();
+                        for(int i=0;i<slots.size();i++)if((mask & (1<<i))!=0)selected.add(slots.get(i));
+                        var keys=selected.stream().map(i->"prize-slot:"+i).toList();
+                        result.add(new Action(ActionType.PRIZE_PICK,"一并拿取奖赏卡："+selected.stream().map(i->String.valueOf(i+1)).collect(java.util.stream.Collectors.joining("、")),
+                            ()->match.takePrizesAt(player,selected),keys));
+                    }
+                }
             }
             case CHOOSE_REPLACEMENT -> {
                 if (player.equals(match.pendingChoicePlayer())) for (var bench : own.bench())

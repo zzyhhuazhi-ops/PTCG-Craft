@@ -7,6 +7,7 @@ import dev.hua.ptcglive.engine.MatchClientView;
 import dev.hua.ptcglive.engine.MatchPhase;
 import dev.hua.ptcglive.engine.MatchResult;
 import dev.hua.ptcglive.engine.MatchSession;
+import dev.hua.ptcglive.engine.ActionType;
 import dev.hua.ptcglive.engine.effect.EffectTrigger;
 import dev.hua.ptcglive.engine.field.BattlefieldState.PokemonView;
 import dev.hua.ptcglive.engine.field.SpecialCondition;
@@ -110,6 +111,7 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
     private BattleCardPanel cardPanel;
     private PileView pileView;
     private int hoveredHand = -1;
+    private final java.util.LinkedHashSet<Integer> selectedPrizeSlots=new java.util.LinkedHashSet<>();
     private int selectedPrizeSlot = -1;
     private long prizeChoiceStarted,prizeSelectedAt;
     /** 提示区里文字能写到的最低 y（再往下是按钮），init 时算好。 */
@@ -620,7 +622,7 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
         if(resync){
             copyTap=null;
             animations.clear();drawnCards.clear();clearElectricEffects();battleAudio.clear();orderedBatchEnd=0;repeatedAttack.clear();
-            lastElectricCue=null;selectedPrizeSlot=-1;prizeSelectedAt=0;prizeChoiceStarted=0;
+            lastElectricCue=null;selectedPrizeSlots.clear();selectedPrizeSlot=-1;prizeSelectedAt=0;prizeChoiceStarted=0;
             displayedReveal=null;revealStarted=0;departingReveal=List.of();revealExitEnd=0;displayedChoice="";choiceStarted=0;
             cardSelectionAnimation.sync(null,0);
             if(next.game().result()!=null)resultStarted=presentationClock.now();
@@ -664,7 +666,9 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
             cues=cues.stream().map(c->DrawCardAnimation.draw(c)
                 ?new MatchPresentation.Cue(c.kind(),c.seat(),null,c.amount(),"开局发牌",null):c).toList();
         drawnCards.keySet().retainAll(animations);
-        var drawn=DrawCardAnimation.revealedCards(snapshot.game(),next.game(),cues);
+        var arrivals=resync?new HandArrivalAnimation.Batch(cues,Map.of()):HandArrivalAnimation.bind(snapshot,next,cues);
+        cues=arrivals.cues();
+        var drawn=next.arrivals()==null?DrawCardAnimation.revealedCards(snapshot.game(),next.game(),cues):List.<CardInstance>of();
         long batchStart=Math.max(now,revealExitEnd);
         long openingLead=animationQuality!=BattleAnimationEngine.Quality.OFF&&!cues.isEmpty()
             ?BattleSoundPlan.openingLeadNanos(cues.getFirst(),deviceLead,frameRate,deviceLead>0&&TimedBattleSound.supported()):0;
@@ -828,7 +832,12 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
                 var origin=discardOrigins.get(departed);
                 if(origin!=null)dragEntryOrigins.put(animations.getLast(),origin);
             }
-            if(!drawn.isEmpty()&&DrawCardAnimation.draw(cue)&&Objects.equals(cue.seat(),next.game().viewingSeat()))
+            if(arrivals.cards().containsKey(cue)){
+                var incoming=arrivals.cards().get(cue);
+                drawnCards.put(animations.getLast(),incoming);
+                if(client!=null)for(var card:incoming)artwork.get(card.definitionId());
+            }
+            else if(!drawn.isEmpty()&&DrawCardAnimation.draw(cue)&&Objects.equals(cue.seat(),next.game().viewingSeat()))
                 drawnCards.put(animations.getLast(),drawn);
             if(ordered&&spreadEnd-spreadStart>1&&cueIndex+1==spreadEnd){
                 for(int i=animations.size()-(spreadEnd-spreadStart);i<animations.size();i++)
@@ -1150,8 +1159,8 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
     /** 手牌一行：平时是自己的手牌；效果附能时换成待附着的能量。 */
     private List<MatchRegionModel.Card> handCards() {
         var game = snapshot.game(); UUID own = game.viewingSeat();
-        if (game.effectAttachment() != null) return zone("effect-attachment").cards();
-        if (own == null || game.damageAllocation() != null) return List.of();
+        if (game.effectAttachment() != null && !handArrivalPlaying()) return zone("effect-attachment").cards();
+        if (own == null || game.damageAllocation() != null && !handArrivalPlaying()) return List.of();
         var cards=zone(own, ":hand").cards();
         if(!drawnCards.isEmpty())cards=cards.stream().filter(c->!drawingHandCard(c.key())).toList();
         handOffset=Math.max(0,Math.min(handOffset,Math.max(0,cards.size()-10)));
@@ -1161,7 +1170,7 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
         long now=presentationClock.now();
         for(var e:drawnCards.entrySet())for(int i=0;i<e.getValue().size();i++)
             if(key.equals("hand:"+e.getValue().get(i).instanceId())&&now-e.getKey().started()
-                <=DrawCardAnimation.arrival(e.getKey().cue(),true,i))return true;
+                <=(e.getKey().cue().kind()==MatchPresentation.Kind.PRIZE?animationDuration(e.getKey()):DrawCardAnimation.arrival(e.getKey().cue(),true,i)))return true;
         return false;
     }
     /** Reserve the final opening slots so every arriving card lands once, without recentering its predecessors. */
@@ -1201,7 +1210,7 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
         double insertion=0;
         for(var entry:drawnCards.entrySet()){
             var animation=entry.getKey();
-            if(DrawCardAnimation.deal(animation.cue())||snapshot.game().effectAttachment()!=null)continue;
+            if(!DrawCardAnimation.draw(animation.cue())||DrawCardAnimation.deal(animation.cue())||snapshot.game().effectAttachment()!=null)continue;
             var cards=entry.getValue();
             double elapsed=(presentationClock.now()-animation.started())/1e6;
             for(int i=0;i<cards.size();i++){
@@ -1509,7 +1518,17 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
         if (!active.isEmpty())
             { var r=layout.activeCard(opponent); result.add(new Placed(active.getFirst(),r.x(),r.y(),r.width(),r.height())); }
     }
-    private Overlay currentOverlay() { return pileView != null ? pileOverlay() : overlay(); }
+    private boolean handArrivalPlaying() {
+        if(drawnCards.isEmpty() || animationQuality==BattleAnimationEngine.Quality.OFF)return false;
+        long now=presentationClock.now();
+        for(var flight:drawnCards.keySet())if(now-flight.started()<animationDuration(flight))return true;
+        return false;
+    }
+    private Overlay currentOverlay() {
+        // A draw and the next effect prompt can arrive in the same snapshot.
+        if(handArrivalPlaying())return null;
+        return pileView != null ? pileOverlay() : overlay();
+    }
     private List<Placed> overlayPlacements(Overlay content) {
         if (content == null) return List.of();
         if(choiceOverlay()){
@@ -2991,7 +3010,7 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
                 continue;
             }
             if (cue.kind()==MatchPresentation.Kind.PRIZE) {
-                drawPrizeCue(context,layout,cue,elapsed);
+                drawPrizeCue(context,layout,animation,elapsed);
                 continue;
             }
             if (cue.kind()==MatchPresentation.Kind.ATTACK || cue.kind()==MatchPresentation.Kind.ABILITY) {
@@ -3225,14 +3244,15 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
         }
     }
     private void clearElectricEffects(){for(var state:electricEffects.values())electricPool.release(state);electricEffects.clear();}
-    private void drawPrizeCue(DrawContext context,PtcgLiveTableLayout layout,MatchPresentation.Cue cue,double elapsed) {
+    private void drawPrizeCue(DrawContext context,PtcgLiveTableLayout layout,AnimatedCue animation,double elapsed) {
+        var cue=animation.cue();
         if(animationQuality==BattleAnimationEngine.Quality.OFF)return;
         if(Objects.equals(cue.seat(),snapshot.game().viewingSeat())&&cue.amount()==1) {
             double ms=elapsed*1000;if(ms<0||ms>=PrizeCardAnimation.END_MS)return;
             var center=PrizeCardAnimation.reveal(width,height);
             var from=selectedPrizeSlot>=0?PrizeCardAnimation.choice(width,height,selectedPrizeSlot)
                 :tableRect(cardRect(layout,layout.prizeX(),false));
-            var hand=centeredRect(handAnchor(layout,cue.seat()),layout.benchWidth(),layout.benchHeight());
+            var hand=drawnHandTarget(layout,animation,0);
             context.fill(0,0,width,height,BattleEffects.alpha(0xFF050916,PrizeCardAnimation.dim(ms)));
             double ghost=PrizeCardAnimation.dim(ms)*.52;
             for(int slot=0;slot<6;slot++)if(slot==selectedPrizeSlot||snapshot.game().prizeSlots().contains(slot)){
@@ -3333,6 +3353,8 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
         for(var a:animations){
             var cue=a.cue();
             boolean opening=DrawCardAnimation.deal(cue);
+            if(hand && cue.kind()==MatchPresentation.Kind.PRIZE && Objects.equals(cue.seat(),seat)
+                && frameNow-a.started()<animationDuration(a))pending+=drawnCards.getOrDefault(a,List.of()).size();
             if(!DrawCardAnimation.draw(cue)||!Objects.equals(cue.seat(),seat))continue;
             double elapsed=(frameNow-a.started())/1e6;
             boolean own=Objects.equals(seat,snapshot.game().viewingSeat());
@@ -4578,7 +4600,16 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
     private int prizeSlot(int index){
         var slots=snapshot.game().prizeSlots();return index<slots.size()?slots.get(index):index;
     }
+    private int prizePickLimit(){
+        return snapshot.options().stream().filter(o->o.enabled() && o.type()==ActionType.PRIZE_PICK)
+            .mapToInt(o->o.cardKeys().size()).max().orElse(1);
+    }
     private Optional<MatchSession.Option> selectedPrizeOption(){
+        if(selectedPrizeSlots.size()>1){
+            var keys=selectedPrizeSlots.stream().map(i->"prize-slot:"+i).collect(java.util.stream.Collectors.toSet());
+            return snapshot.options().stream().filter(o->o.enabled()&&o.type()==ActionType.PRIZE_PICK
+                &&o.cardKeys().size()==keys.size()&&keys.containsAll(o.cardKeys())).findFirst();
+        }
         var own=player(snapshot.game().viewingSeat());if(own==null)return Optional.empty();
         for(int i=0;i<own.prizeCount();i++)if(prizeSlot(i)==selectedPrizeSlot)return prizeOption(i).filter(MatchSession.Option::enabled);
         return Optional.empty();
@@ -4599,7 +4630,7 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
                 flyingCard(c,null,0,0,(int)pose.width(),(int)pose.height(),ACCENT);m.pop();continue;
             }
             boolean hover=r.contains(mx,my)&&prizeOption(i).filter(MatchSession.Option::enabled).isPresent();
-            boolean selected=slot==selectedPrizeSlot;
+            boolean selected=selectedPrizeSlots.contains(slot);
             BattleUi.cardBack(c,r.x(),r.y(),r.width(),r.height());
             if(selected&&prizeSelectedAt>0&&animationQuality!=BattleAnimationEngine.Quality.OFF){
                 double age=(frameNow-prizeSelectedAt)/1e6;
@@ -4610,7 +4641,7 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
             if(animationQuality!=BattleAnimationEngine.Quality.OFF)PrizeCardAnimation.frame(BattleEffects.mesh(c),r,selected||hover?0xFF55FFFF:0xFF3479FF,selected);
             BattleUi.centeredText(c,textRenderer,Integer.toString(slot+1),r.right()-7,r.bottom()-10,0xFFFFFFFF,true,1);
         }
-        drawPrizeBar(c,l,awaitingServer?"正在等待服务器确认……":"选择一张奖赏卡 · 剩余 "+own.prizeCount()+" 张");
+        drawPrizeBar(c,l,awaitingServer?"正在等待服务器确认……":"已选 "+selectedPrizeSlots.size()+" 张 · 本次可取 "+Math.max(1,prizePickLimit())+" 张");
     }
     private void drawPrizeBar(DrawContext c,PtcgLiveTableLayout l,String label){
         var bar=PrizeCardAnimation.bar(width,height);int k=l.ui();
@@ -4618,7 +4649,7 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
         BattleEffectMesh.line(BattleEffects.mesh(c),bar.x(),bar.bottom(),bar.right(),bar.bottom(),1,0xFFFFE5A5);
         BattleUi.centeredText(c,textRenderer,label,width/2,midY(bar)-4*k,0xFFFFFFFF,false,k);
         var button=PrizeCardAnimation.confirm(width,height);
-        boolean enabled=prizeChoicesVisible()&&!prizeChoiceAnimating()&&!awaitingServer&&!disconnected&&selectedPrizeOption().isPresent();
+        boolean enabled=prizeChoicesVisible()&&!prizeChoiceAnimating()&&!awaitingServer&&!disconnected&&!selectedPrizeSlots.isEmpty()&&selectedPrizeOption().isPresent();
         CardPainter.roundRect(c,button.x(),button.y(),button.width(),button.height(),enabled?0xFFFFF1B5:0xFFBDC4C7);
         CardPainter.roundBorder(c,button.x(),button.y(),button.width(),button.height(),0xFFB99A5C);
         BattleUi.centeredText(c,textRenderer,"拿取",midX(button),midY(button)-4*k,enabled?0xFF283D4B:0xFF68767C,false,k);
@@ -4661,14 +4692,23 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
             if(!prizeChoicesReady())return true;
             if(button==0&&!awaitingServer&&!disconnected){
                 if(PrizeCardAnimation.confirm(width,height).contains(x,y)){
-                    selectedPrizeOption().ifPresent(option->submit(option.index()));return true;
+                    if(!selectedPrizeSlots.isEmpty())selectedPrizeOption().ifPresent(option->{if(selectedPrizeSlots.size()>1)selectedPrizeSlot=-1;selectedPrizeSlots.clear();submit(option.index());});return true;
                 }
                 var own=player(snapshot.game().viewingSeat());
                 if(own!=null)for(int i=0;i<own.prizeCount();i++){
                     int slot=prizeSlot(i);if(slot<0||slot>=6)continue;
                     if(PrizeCardAnimation.choice(width,height,slot).contains(x,y)){
                         var option=prizeOption(i).filter(MatchSession.Option::enabled);
-                        if(option.isPresent()&&selectedPrizeSlot!=slot){selectedPrizeSlot=slot;prizeSelectedAt=frameNow;}
+                        if(option.isPresent()){
+                            int limit=Math.max(1,prizePickLimit());
+                            if(selectedPrizeSlots.contains(slot))selectedPrizeSlots.remove(slot);
+                            else {
+                                if(limit==1)selectedPrizeSlots.clear();
+                                if(selectedPrizeSlots.size()<limit)selectedPrizeSlots.add(slot);
+                            }
+                            selectedPrizeSlot=selectedPrizeSlots.isEmpty()?-1:selectedPrizeSlots.getLast();
+                            prizeSelectedAt=frameNow;
+                        }
                         break;
                     }
                 }

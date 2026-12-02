@@ -59,6 +59,8 @@ import dev.hua.ptcglive.rules.Ruleset;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -3751,7 +3753,7 @@ public final class ServerMatch {
         if (own.mulliganChoiceMade) throw new IllegalStateException("已决定补抽数量");
         if (cards < 0 || cards > mulliganDrawLimit(player)) throw new IllegalArgumentException("补抽数量不得超过双方重抽次数之差及设置奖赏后的剩余牌库张数");
         for (int i = 0; i < cards; i++) {
-            CardInstance card = drawFromDeck(own, "mulligan-draw"); own.hand.add(card);
+            CardInstance card = drawFromDeck(own, "mulligan-draw"); addToHand(own,card,ArrivalKind.DRAW);
             if (definition(card).basicPokemon()) own.bonusBasics.add(card.instanceId());
         }
         own.mulliganChoiceMade = true;
@@ -6142,7 +6144,7 @@ public final class ServerMatch {
                 case "draw_bottom" -> {
                     UUID target=exactlyOneOwner(effect);int requested=amount(effect,1,60);var player=state(target);
                     int count=Math.min(requested,player.deck.size());
-                    for(int i=0;i<count;i++)player.hand.add(player.deck.removeFirst());
+                    for(int i=0;i<count;i++)addToHand(player,player.deck.removeFirst(),ArrivalKind.DRAW);
                     recordReplay(actor,"从牌库底抽牌："+count+"张");
                 }
                 case "flustered_leap" -> flusteredLeapByEffect(actor,source);
@@ -10623,7 +10625,7 @@ public final class ServerMatch {
         if(pendingPrizeEnergy!=null) {
             requireNoToolOverflow();var pending=pendingPrizeEnergy;
             require(phase==MatchPhase.PRIZE_SELECTION&&pending.id().equals(resolutionId)&&step==0&&canChooseEffectOption(player,option),"宝藏能量选择无权、无效或已过期");
-            if(option==pending.hosts().size()) {state(player).hand.add(pending.card());pendingPrizeEnergy=null;preparePrizeClaims();return;}
+            if(option==pending.hosts().size()) {addToHand(state(player),pending.card(),ArrivalKind.PRIZE);pendingPrizeEnergy=null;preparePrizeClaims();return;}
             var host=pending.hosts().get(option);
             require(sameFieldEntry(player,host.target().pokemonId(),host.entrySequence())&&energyHostAllowed(pending.card(),player,host.target().pokemonId()),"宝藏能量宿主已改变");
             var events=matchingEnergyAbilities(player,host.target().pokemonId(),pending.card(),EnergyTriggerPolicy.Source.PRIZE,EnergyTriggerPolicy.Cause.EFFECT,player);
@@ -10647,7 +10649,7 @@ public final class ServerMatch {
             }
             if(option==0&&pauseForCoinChoice(player,()->chooseEffectOption(player,resolutionId,step,option)))return;
             pendingPrizeItem=null;
-            if(option==1)state(player).hand.add(card);
+            if(option==1)addToHand(state(player),card,ArrivalKind.PRIZE);
             else {
                 // This play is from a taken Prize, not HAND: hand-play locks/listeners never apply.
                 boolean heads=flipEffectCoin(player,"greedy-dice:"+card.instanceId());
@@ -15497,6 +15499,24 @@ public final class ServerMatch {
         prizeWindows.getFirst().cards.add(new TakenPrize(prize,faceDown));
         preparePrizeClaims();
     }
+    /** One award can be selected together, before any selected card is revealed. */
+    public int selectablePrizeCount(UUID player) {
+        if(phase!=MatchPhase.PRIZE_SELECTION || prizeClaims.isEmpty() || pendingPrizeClaimOrder!=null
+            || pendingPrizeSearch!=null || pendingPrizeEnergy!=null || pendingPrizeItem!=null
+            || pendingLuckyBonus!=null || pendingPrizeReactionOrder!=null || pendingNativeCoinChoice!=null)return 0;
+        var claim=prizeClaims.getFirst();
+        return claim.player().equals(player)?Math.min(claim.remaining(),state(player).prizes.size()):0;
+    }
+    public void takePrizesAt(UUID player,List<Integer> positions) {
+        var selected=List.copyOf(positions);
+        require(selected.size()>=2 && selected.size()==selectablePrizeCount(player),"选取数量须与本次奖赏一致");
+        var prizes=state(player).prizes;
+        require(new HashSet<>(selected).size()==selected.size()
+            &&selected.stream().allMatch(i->i>=0 && i<prizes.size()),"奖赏位置重复或无效");
+        // Capture physical cards once; indices shift as earlier selections leave the zone.
+        var ids=selected.stream().map(i->prizes.get(i).instanceId()).toList();
+        for(var id:ids)takePrize(player,id);
+    }
     public void takePrizeAt(UUID player, int position) {
         require(pendingNativeCoinChoice==null,"请先选择一树的投币结果");
         requireNoToolOverflow();
@@ -15516,7 +15536,7 @@ public final class ServerMatch {
         require(pending!=null&&pending.player().equals(player),"当前没有可决定的幸运奖励");
         var own=state(player);var prize=pending.prize();
         if(!putOnBench) {
-            own.hand.add(prize);pendingLuckyBonus=null;recordReplay(player,"不发动幸运奖励，奖赏卡加入手牌");
+            addToHand(own,prize,ArrivalKind.PRIZE);pendingLuckyBonus=null;recordReplay(player,"不发动幸运奖励，奖赏卡加入手牌");
             preparePrizeClaims();return;
         }
         require(own.bench.size()<benchLimit(player),"备战区已满，不能发动幸运奖励");
@@ -15556,7 +15576,7 @@ public final class ServerMatch {
             // A final-Prize win still waits for the other simultaneous player's awards, but has no optional reactions.
             boolean gameEnding=players.values().stream().anyMatch(p->p.prizes.isEmpty());
             var ordinary=window.cards.stream().filter(p->gameEnding||!prizeReactionEligible(window.owner,p)).toList();
-            ordinary.forEach(p->state(window.owner).hand.add(p.card()));window.cards.removeAll(ordinary);
+            ordinary.forEach(p->addToHand(state(window.owner),p.card(),ArrivalKind.PRIZE));window.cards.removeAll(ordinary);
             if(window.cards.isEmpty()){
                 prizeWindows.removeFirst();
                 // Finish the extra award before entry reactions/KO checks, preserving the parent award.
@@ -15637,7 +15657,7 @@ public final class ServerMatch {
         return p;
     }
     private void dealOpeningHand(PlayerState p) {
-        for (int i = 0; i < ruleset.matchSetupRules().openingHandSize(); i++) p.hand.add(drawFromDeck(p, "opening-draw"));
+        for (int i = 0; i < ruleset.matchSetupRules().openingHandSize(); i++) draw(p,"opening-draw");
     }
     private boolean needsMulligan(PlayerState p) {
         return turnNumber == 0 && !p.openingReady && p.active == null && p.hand.size() == ruleset.matchSetupRules().openingHandSize()
@@ -15699,7 +15719,7 @@ public final class ServerMatch {
             recordReplay(currentPlayer,"回合开始抽到紧急入场宝可梦，入手前等待上场选择");
             return;
         }
-        p.hand.add(drawn);
+        addToHand(p,drawn,ArrivalKind.DRAW);
         completeTurnDraw();
     }
     public boolean hasPendingTurnDraw() {return pendingEmergencyEntry!=null||pendingDrawnTrainer!=null;}
@@ -15722,7 +15742,7 @@ public final class ServerMatch {
             int count=drawEffect(own,profile.effect().amount());moveCardsToOwnerDiscard(List.of(card));
             recordReplay(player,"入手前使用金珠："+card.definitionId()+"，抽取"+count+"张牌");
         } else {
-            own.hand.add(card);recordReplay(player,"将回合开始抽到的卡加入手牌");
+            addToHand(own,card,ArrivalKind.DRAW);recordReplay(player,"将回合开始抽到的卡加入手牌");
         }
         pendingDrawnTrainer=null;completeTurnDraw();
     }
@@ -15753,7 +15773,7 @@ public final class ServerMatch {
             int extra=drawEffect(own,3);
             recordReplay(player,"紧急入场放置宝可梦到备战区，再抽 "+extra+" 张牌");
         } else {
-            own.hand.add(drawn);pendingEmergencyEntry=null;
+            addToHand(own,drawn,ArrivalKind.DRAW);pendingEmergencyEntry=null;
             recordReplay(player,"放弃紧急入场，正常将回合开始抽到的卡加入手牌");
         }
         completeTurnDraw();
@@ -16332,7 +16352,21 @@ public final class ServerMatch {
         recordReplay(player, "认输");
         finish(other(player).id, MatchResult.Reason.CONCESSION);
     }
-    private void draw(PlayerState p, String operation) { p.hand.add(drawFromDeck(p, operation)); }
+    public enum ArrivalKind { DRAW, PRIZE }
+    public record HandArrival(long sequence,UUID instanceId,ArrivalKind kind) {}
+    public record HandArrivals(long sequence,List<HandArrival> cards) {}
+    HandArrivals handArrivals(UUID viewer) {
+        if(viewer==null)return null;
+        var p=state(viewer);var visible=new HashSet<UUID>();
+        for(var card:p.hand)visible.add(card.instanceId());
+        return new HandArrivals(p.arrivalSequence,p.recentArrivals.stream().filter(a->visible.contains(a.instanceId())).toList());
+    }
+    private void addToHand(PlayerState p,CardInstance card,ArrivalKind kind) {
+        p.hand.add(card);
+        p.recentArrivals.addLast(new HandArrival(++p.arrivalSequence,card.instanceId(),kind));
+        if(p.recentArrivals.size()>160)p.recentArrivals.removeFirst();
+    }
+    private void draw(PlayerState p, String operation) { addToHand(p,drawFromDeck(p,operation),ArrivalKind.DRAW); }
     private CardInstance drawFromDeck(PlayerState p, String operation) {
         if (p.deck.isEmpty()) throw new IllegalStateException("牌库已空，无法继续抽牌");
         CardInstance card = p.deck.remove(p.deck.size() - 1);
@@ -16354,14 +16388,14 @@ public final class ServerMatch {
         if(pendingPrizeSearch!=null){moveCardToOwnerDiscard(pendingPrizeSearch.card());pendingPrizeSearch=null;}
         if(pendingPrizeEnergy!=null){state(pendingPrizeEnergy.owner()).hand.add(pendingPrizeEnergy.card());pendingPrizeEnergy=null;}
         for(var frame:prizeEffectFrames) {
-            for(var window:frame.windows)window.cards.forEach(p->state(window.owner).hand.add(p.card()));
+            for(var window:frame.windows)window.cards.forEach(p->addToHand(state(window.owner),p.card(),ArrivalKind.PRIZE));
             if(frame.effect!=null&&frame.effect.resolution().consumesHandCard())disposePlayedTrainers(frame.effect.resolution());
             if(frame.attack!=null)removeAttackKoProtection(frame.attack.koProtection);
         }
         prizeEffectFrames.clear();
         if(pendingQuiz!=null){state(pendingQuiz.owner()).hand.add(pendingQuiz.card());pendingQuiz=null;}
         if(pendingLuckyBonus!=null){state(pendingLuckyBonus.player()).hand.add(pendingLuckyBonus.prize());pendingLuckyBonus=null;}
-        for(var window:prizeWindows)window.cards.forEach(p->state(window.owner).hand.add(p.card()));
+        for(var window:prizeWindows)window.cards.forEach(p->addToHand(state(window.owner),p.card(),ArrivalKind.PRIZE));
         prizeWindows.clear();pendingPrizeReactionOrder=null;
         if(pendingPrizeItem!=null){state(pendingPrizeItem.owner()).hand.add(pendingPrizeItem.card());pendingPrizeItem=null;}
         if(effectPrizeResume!=null){pendingResolution=effectPrizeResume.resolution();effectPrizeResume=null;}
@@ -16851,6 +16885,8 @@ public final class ServerMatch {
     }
     private record TrainerPlayLock(UUID owner, dev.hua.ptcglive.rules.TrainerCategory category,EffectOrigin.Kind sourceKind) { }
     private static final class PlayerState {
+        long arrivalSequence;
+        final Deque<HandArrival> recentArrivals=new ArrayDeque<>();
         final UUID id; final List<CardInstance> deck = new ArrayList<>(), hand = new ArrayList<>(), prizes = new ArrayList<>(), discard = new ArrayList<>(), lostZone = new ArrayList<>(), bench = new ArrayList<>(), activeEnergy = new ArrayList<>();
         final java.util.Set<UUID> bonusBasics = new java.util.HashSet<>();
         final java.util.Set<UUID> handAbilityUses = new java.util.HashSet<>();

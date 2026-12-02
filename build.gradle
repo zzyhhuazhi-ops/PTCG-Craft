@@ -2,7 +2,7 @@ plugins {
     id 'fabric-loom' version '1.7.4'
     id 'maven-publish'
 }
-version = providers.gradleProperty('modVersion').getOrElse('0.8.13')
+version = providers.gradleProperty('modVersion').getOrElse('0.8.14')
 
 tasks.register('battleAnimationEngineTest', JavaExec) {
     dependsOn testClasses
@@ -304,6 +304,13 @@ tasks.register('drawCardAnimationTest', JavaExec) {
 }
 tasks.named('check') { dependsOn 'drawCardAnimationTest' }
 
+tasks.register('handArrivalRegressionTest', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'HandArrivalRegressionTest'
+}
+tasks.named('check') { dependsOn 'handArrivalRegressionTest' }
+
 tasks.register('devolutionAnimationTest', JavaExec) {
     dependsOn testClasses
     classpath = sourceSets.test.runtimeClasspath
