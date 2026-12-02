@@ -414,6 +414,19 @@ public final class MatchSession {
             throw new IllegalArgumentException("你没有加入这场对局或观战");
         }
     }
+    private static void addPrizeOptions(List<Action> actions,List<Integer> slots,int count,
+            java.util.function.IntConsumer single,java.util.function.Consumer<List<Integer>> batch) {
+        for(int slot:slots)actions.add(new Action(ActionType.PRIZE_PICK,"拿取背面朝上的奖赏卡：位置 "+(slot+1),()->single.accept(slot)));
+        if(count<2 || slots.size()>6)return;
+        for(int mask=1;mask<(1<<slots.size());mask++){
+            if(Integer.bitCount(mask)!=count)continue;
+            var selected=new ArrayList<Integer>();
+            for(int i=0;i<slots.size();i++)if((mask & (1<<i))!=0)selected.add(slots.get(i));
+            var keys=selected.stream().map(i->"prize-slot:"+i).toList();
+            String numbers=selected.stream().map(i->String.valueOf(i+1)).collect(java.util.stream.Collectors.joining("、"));
+            actions.add(new Action(ActionType.PRIZE_PICK,"一并拿取奖赏卡："+numbers,()->batch.accept(selected),keys));
+        }
+    }
     private List<Action> actions(UUID player) {
         var result = new ArrayList<Action>();
         if(retreatPayment!=null && (match.phase()!=MatchPhase.TURN || !retreatPayment.player().equals(match.currentPlayer())
@@ -576,11 +589,10 @@ public final class MatchSession {
                         }
                     } else if (match.hasPendingPrizeTakeSelection()) {
                         var prompt=match.prizeTakePrompt(player);
-                        for(int slot=0;slot<prompt.slotCount();slot++) {
-                            int position=slot;
-                            result.add(new Action(ActionType.PRIZE_PICK,"拿取背面朝上的奖赏卡：位置 "+(slot+1),
-                                ()->match.takeEffectPrizeAt(player,prompt.resolutionId(),prompt.step(),prompt.selection(),position)));
-                        }
+                        var slots=java.util.stream.IntStream.range(0,prompt.slotCount()).boxed().toList();
+                        addPrizeOptions(result,slots,prompt.remaining(),
+                            slot->match.takeEffectPrizeAt(player,prompt.resolutionId(),prompt.step(),prompt.selection(),slot),
+                            selected->match.takeEffectPrizesAt(player,prompt.resolutionId(),prompt.step(),prompt.selection(),selected));
                     } else if (match.hasPendingPrizeSwapSelection()) {
                         var prompt=match.prizeSwapPrompt(player);
                         if(!prompt.selectedSlots().isEmpty())result.add(new Action(ActionType.PRIZE_CONFIRM,"确认选择"+prompt.selectedSlots().size()+"张暗面奖赏",()->match.confirmPrizeSwapSlots(player,prompt.resolutionId(),prompt.step())));
@@ -983,17 +995,8 @@ public final class MatchSession {
                     result.add(new Action(ActionType.LUCKY_USE,"发动幸运奖励：将吉利蛋放到备战区并掷硬币",()->match.decideLuckyBonus(player,true)));
                     result.add(new Action(ActionType.LUCKY_SKIP,"不发动幸运奖励：将吉利蛋加入手牌",()->match.decideLuckyBonus(player,false)));
                 } else if (player.equals(match.pendingChoicePlayer())) {
-                    var slots=view.prizeSlots();
-                    for(int slot:slots)result.add(new Action(ActionType.PRIZE_PICK,"拿取背面朝上的奖赏卡：位置 " + (slot + 1), () -> match.takePrizeAt(player, slot)));
-                    int count=match.selectablePrizeCount(player);
-                    if(count>1 && slots.size()<=6)for(int mask=1;mask<(1<<slots.size());mask++) {
-                        if(Integer.bitCount(mask)!=count)continue;
-                        var selected=new ArrayList<Integer>();
-                        for(int i=0;i<slots.size();i++)if((mask & (1<<i))!=0)selected.add(slots.get(i));
-                        var keys=selected.stream().map(i->"prize-slot:"+i).toList();
-                        result.add(new Action(ActionType.PRIZE_PICK,"一并拿取奖赏卡："+selected.stream().map(i->String.valueOf(i+1)).collect(java.util.stream.Collectors.joining("、")),
-                            ()->match.takePrizesAt(player,selected),keys));
-                    }
+                    addPrizeOptions(result,view.prizeSlots(),match.selectablePrizeCount(player),
+                        slot->match.takePrizeAt(player,slot),selected->match.takePrizesAt(player,selected));
                 }
             }
             case CHOOSE_REPLACEMENT -> {

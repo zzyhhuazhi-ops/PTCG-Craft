@@ -15,6 +15,10 @@
 
 </div>
 
+## 0.8.15 · 招式拿取多张奖赏
+
+招式效果与击倒奖赏均可多选后一次确认。奖赏紧接着洗回牌库时，持牌者也会先看到各张正面。[更新说明](CHANGELOG-0.8.15.md) · [下载模组](https://github.com/zzyhhuazhi-ops/PTCG-Craft/releases/tag/v0.8.15)
+
 ## 0.8.14 · 抽牌和奖赏卡动画
 
 抽牌逐张落入手牌。拿多张奖赏时可一次选定，确认后逐张翻面。[更新说明](CHANGELOG-0.8.14.md) · [下载模组](https://github.com/zzyhhuazhi-ops/PTCG-Craft/releases/tag/v0.8.14)

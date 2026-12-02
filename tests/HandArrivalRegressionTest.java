@@ -1,5 +1,4 @@
 import dev.hua.ptcglive.engine.*;
-import dev.hua.ptcglive.rules.CardInstance;
 import dev.hua.ptcglive.view.MatchPresentation;
 import java.util.*;
 
@@ -11,10 +10,44 @@ public final class HandArrivalRegressionTest {
         method.setAccessible(true);return method.invoke(null,before,after,cues);
     }
     @SuppressWarnings("unchecked")
-    static Map<MatchPresentation.Cue,List<CardInstance>> bindings(Object batch)throws Exception{
-        var m=batch.getClass().getDeclaredMethod("cards");m.setAccessible(true);return (Map<MatchPresentation.Cue,List<CardInstance>>)m.invoke(batch);
+    static Map<MatchPresentation.Cue,List<ServerMatch.HandArrival>> bindings(Object batch)throws Exception{
+        var m=batch.getClass().getDeclaredMethod("cards");m.setAccessible(true);return (Map<MatchPresentation.Cue,List<ServerMatch.HandArrival>>)m.invoke(batch);
+    }
+    static void effectPrizes(int remaining)throws Exception {
+        var a=GeneratedRuleBatch47Test.A;var b=GeneratedRuleBatch47Test.B;
+        var game=GeneratedRuleBatch47Test.fixture(GeneratedRuleBatch47Test.attack(),30);
+        GeneratedRuleBatch47Test.remainingPrizes(game,remaining);
+        var session=MatchSession.multiplayer(game,a,b);
+        game.attack(a,GeneratedRuleBatch47Test.attack().id());
+        var before=session.view(a,a);var other=session.view(b,b);
+        var choices=before.options().stream().filter(o->o.type()==ActionType.PRIZE_PICK&&o.cardKeys().size()==2).toList();
+        check(choices.size()==remaining*(remaining-1)/2,"Wrong number of effect-prize combinations");
+        var choice=choices.getLast();var prizes=game.privateView(a).prizes();
+        var cards=choice.cardKeys().stream().map(k->prizes.get(Integer.parseInt(k.substring("prize-slot:".length())))).toList();
+        var prompt=game.prizeTakePrompt(a);
+        GeneratedRuleBatch47Test.atomic(game,()->game.takeEffectPrizesAt(a,prompt.resolutionId(),prompt.step(),prompt.selection(),List.of(0,remaining)));
+        session.submit(a,a,before.revision(),choice.index());
+        var after=session.view(a,a);var otherAfter=session.view(b,b);
+        var batch=bind(before,after,MatchPresentation.changes(before,after));
+        var accessor=batch.getClass().getDeclaredMethod("cues");accessor.setAccessible(true);
+        @SuppressWarnings("unchecked") var cues=(List<MatchPresentation.Cue>)accessor.invoke(batch);
+        var faces=cues.stream().filter(c->c.kind()==MatchPresentation.Kind.PRIZE).toList();
+        check(faces.stream().map(MatchPresentation.Cue::cardId).toList().equals(cards.stream().map(c->c.definitionId()).toList()),"Effect prize faces lost or out of order: "+cues);
+        if(remaining>2){
+            check(after.game().hand().isEmpty(),"The following shuffle did not resolve");
+            check(bindings(batch).entrySet().stream().filter(e->e.getKey().kind()==MatchPresentation.Kind.PRIZE)
+                .allMatch(e->e.getValue().getFirst().instanceId()==null),"Shuffled prize retained a network-trackable identity");
+            int shuffle=java.util.stream.IntStream.range(0,cues.size()).filter(i->cues.get(i).kind()==MatchPresentation.Kind.SHUFFLE).findFirst().orElseThrow();
+            check(cues.indexOf(faces.getLast())<shuffle,"Prize reveal must precede the shuffle: "+cues);
+        } else {
+            check(after.game().result()!=null&&game.privateView(a).hand().containsAll(cards),"Both last prizes must arrive before the result");
+            check(cues.getLast().kind()==MatchPresentation.Kind.RESULT,"Premature result");
+        }
+        check(MatchPresentation.changes(other,otherAfter).stream().filter(c->c.kind()==MatchPresentation.Kind.PRIZE)
+            .allMatch(c->c.cardId()==null),"Opponent saw a prize face");
     }
     public static void main(String[] args)throws Exception {
+        effectPrizes(6);effectPrizes(2);
         var a=GeneratedRuleBatch28Test.A;var b=GeneratedRuleBatch28Test.B;
         var cfg=new GeneratedRuleBatch28Test.Config();cfg.defenderPrizes=2;
         var game=GeneratedRuleBatch28Test.fixture(cfg);var session=MatchSession.multiplayer(game,a,b);
@@ -44,7 +77,7 @@ public final class HandArrivalRegressionTest {
         check(claimed.game().prizeSlots().size()==oldCount-2,"Batch did not spend two prizes");
         var faces=prize.entrySet().stream().filter(e->e.getKey().kind()==MatchPresentation.Kind.PRIZE).toList();
         check(faces.size()==2,"Missing private prize faces");
-        for(var e:faces)check(e.getValue().size()==1&&e.getValue().getFirst().definitionId().equals(e.getKey().cardId())&&claimed.game().hand().contains(e.getValue().getFirst()),"Revealed face differs from hand card");
+        for(var e:faces)check(e.getValue().size()==1&&e.getValue().getFirst().definitionId().equals(e.getKey().cardId())&&claimed.game().hand().stream().anyMatch(c->c.instanceId().equals(e.getValue().getFirst().instanceId())),"Revealed face differs from hand card");
         check(session.view(spectator,null).arrivals()==null,"Spectator received private arrivals");
         var opponentAfter=session.view(b,b);
         check(bindings(bind(opponentBefore,opponentAfter,MatchPresentation.changes(opponentBefore,opponentAfter))).isEmpty(),"Other seat received private faces");

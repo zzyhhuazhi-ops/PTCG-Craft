@@ -8,6 +8,7 @@ import dev.hua.ptcglive.engine.MatchPhase;
 import dev.hua.ptcglive.engine.MatchResult;
 import dev.hua.ptcglive.engine.MatchSession;
 import dev.hua.ptcglive.engine.ActionType;
+import dev.hua.ptcglive.engine.ServerMatch;
 import dev.hua.ptcglive.engine.effect.EffectTrigger;
 import dev.hua.ptcglive.engine.field.BattlefieldState.PokemonView;
 import dev.hua.ptcglive.engine.field.SpecialCondition;
@@ -122,7 +123,7 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
                                EnergyTransferAnimation.Link energyTransfer,EnergyDiscardAnimation.Slot energyDiscard,int toolIndex,UUID toolInstance,int toolReturnOrder,StadiumAnimation.Departure stadium,StadiumAnimation.Departure rejectedStadium,DiscardAnimation.Arrival pileArrival,
                                List<KnockoutAnimation.Landing> knockoutPile) { }
     private final List<AnimatedCue> animations = new ArrayList<>();
-    private final Map<AnimatedCue,List<CardInstance>> drawnCards=new HashMap<>();
+    private final Map<AnimatedCue,List<ServerMatch.HandArrival>> drawnCards=new HashMap<>();
     private final List<UUID> visibleNumberTargets=new ArrayList<>();
     private static final SpecialCondition[] CONDITIONS=SpecialCondition.values();
     private final Map<AnimatedCue,BattleAnimationEngine.Definition> animationDefinitions=new HashMap<>();
@@ -838,7 +839,7 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
                 if(client!=null)for(var card:incoming)artwork.get(card.definitionId());
             }
             else if(!drawn.isEmpty()&&DrawCardAnimation.draw(cue)&&Objects.equals(cue.seat(),next.game().viewingSeat()))
-                drawnCards.put(animations.getLast(),drawn);
+                drawnCards.put(animations.getLast(),drawn.stream().map(c->new ServerMatch.HandArrival(0,c.instanceId(),ServerMatch.ArrivalKind.DRAW,c.definitionId())).toList());
             if(ordered&&spreadEnd-spreadStart>1&&cueIndex+1==spreadEnd){
                 for(int i=animations.size()-(spreadEnd-spreadStart);i<animations.size();i++)
                     spreadDuration=Math.max(spreadDuration,animationDuration(animations.get(i)));
@@ -3354,12 +3355,15 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
             var cue=a.cue();
             boolean opening=DrawCardAnimation.deal(cue);
             if(hand && cue.kind()==MatchPresentation.Kind.PRIZE && Objects.equals(cue.seat(),seat)
-                && frameNow-a.started()<animationDuration(a))pending+=drawnCards.getOrDefault(a,List.of()).size();
+                && frameNow-a.started()<animationDuration(a))pending+=(int)drawnCards.getOrDefault(a,List.of()).stream().filter(card->card.instanceId()!=null).count();
             if(!DrawCardAnimation.draw(cue)||!Objects.equals(cue.seat(),seat))continue;
             double elapsed=(frameNow-a.started())/1e6;
             boolean own=Objects.equals(seat,snapshot.game().viewingSeat());
-            for(int i=0;i<cue.amount();i++)
+            var arrivals=drawnCards.getOrDefault(a,List.of());
+            for(int i=0;i<cue.amount();i++){
+                if(i<arrivals.size() && arrivals.get(i).instanceId()==null)continue;
                 if(elapsed<DrawCardAnimation.launchMs(cue,own,i)+(hand?(own&&!opening?DrawCardAnimation.REVEAL_MS:DrawCardAnimation.HIDDEN_MS):0))pending++;
+            }
         }
         return pending;
     }

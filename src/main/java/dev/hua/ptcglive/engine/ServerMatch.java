@@ -8729,6 +8729,15 @@ public final class ServerMatch {
         pendingResolution=null;pendingPrizeTake=null;resolvingEffectProgram=false;phase=MatchPhase.PRIZE_SELECTION;
         preparePrizeClaims();
     }
+    public void takeEffectPrizesAt(UUID player,UUID resolutionId,long step,int selection,List<Integer> positions) {
+        var prompt=prizeTakePrompt(player);
+        require(prompt.resolutionId().equals(resolutionId) && prompt.step()==step && prompt.selection()==selection,
+            "暗面奖赏选择步骤已更新");
+        var selected=selectedPrizeCards(player,positions,prompt.remaining());
+        var prizes=state(player).prizes;
+        for(int i=0;i<selected.size();i++)
+            takeEffectPrizeAt(player,resolutionId,step,selection+i,prizes.indexOf(selected.get(i)));
+    }
     public boolean hasPendingPrizeSwapSelection() { return pendingPrizeSwap!=null&&pendingPrizeSwap.pool().isEmpty(); }
     public PrizeSwapPrompt prizeSwapPrompt(UUID recipient) {
         require(pendingResolution!=null&&pendingResolution.actor().equals(recipient)&&hasPendingPrizeSwapSelection(),"你无权选择此暗面奖赏步骤");
@@ -15508,14 +15517,16 @@ public final class ServerMatch {
         return claim.player().equals(player)?Math.min(claim.remaining(),state(player).prizes.size()):0;
     }
     public void takePrizesAt(UUID player,List<Integer> positions) {
+        for(var card:selectedPrizeCards(player,positions,selectablePrizeCount(player)))
+            takePrize(player,card.instanceId());
+    }
+    private List<CardInstance> selectedPrizeCards(UUID player,List<Integer> positions,int count) {
         var selected=List.copyOf(positions);
-        require(selected.size()>=2 && selected.size()==selectablePrizeCount(player),"选取数量须与本次奖赏一致");
+        require(selected.size()>=2 && selected.size()==count,"选取数量须与本次奖赏一致");
         var prizes=state(player).prizes;
         require(new HashSet<>(selected).size()==selected.size()
             &&selected.stream().allMatch(i->i>=0 && i<prizes.size()),"奖赏位置重复或无效");
-        // Capture physical cards once; indices shift as earlier selections leave the zone.
-        var ids=selected.stream().map(i->prizes.get(i).instanceId()).toList();
-        for(var id:ids)takePrize(player,id);
+        return selected.stream().map(prizes::get).toList();
     }
     public void takePrizeAt(UUID player, int position) {
         require(pendingNativeCoinChoice==null,"请先选择一树的投币结果");
@@ -16353,17 +16364,22 @@ public final class ServerMatch {
         finish(other(player).id, MatchResult.Reason.CONCESSION);
     }
     public enum ArrivalKind { DRAW, PRIZE }
-    public record HandArrival(long sequence,UUID instanceId,ArrivalKind kind) {}
+    public record HandArrival(long sequence,UUID instanceId,ArrivalKind kind,String definitionId) {}
     public record HandArrivals(long sequence,List<HandArrival> cards) {}
     HandArrivals handArrivals(UUID viewer) {
         if(viewer==null)return null;
         var p=state(viewer);var visible=new HashSet<UUID>();
         for(var card:p.hand)visible.add(card.instanceId());
-        return new HandArrivals(p.arrivalSequence,p.recentArrivals.stream().filter(a->visible.contains(a.instanceId())).toList());
+        // A card already shuffled away keeps its owner-visible face, without a trackable identity.
+        var cards=new ArrayList<HandArrival>(p.recentArrivals.size());
+        for(var arrival:p.recentArrivals.reversed())
+            cards.add(visible.remove(arrival.instanceId())?arrival:
+                new HandArrival(arrival.sequence(),null,arrival.kind(),arrival.definitionId()));
+        return new HandArrivals(p.arrivalSequence,List.copyOf(cards.reversed()));
     }
     private void addToHand(PlayerState p,CardInstance card,ArrivalKind kind) {
         p.hand.add(card);
-        p.recentArrivals.addLast(new HandArrival(++p.arrivalSequence,card.instanceId(),kind));
+        p.recentArrivals.addLast(new HandArrival(++p.arrivalSequence,card.instanceId(),kind,card.definitionId()));
         if(p.recentArrivals.size()>160)p.recentArrivals.removeFirst();
     }
     private void draw(PlayerState p, String operation) { addToHand(p,drawFromDeck(p,operation),ArrivalKind.DRAW); }
