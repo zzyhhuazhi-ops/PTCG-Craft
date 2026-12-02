@@ -17,6 +17,14 @@ public final class CardRevealAnimationTest {
         }
         check(CardRevealAnimation.progress(0,0)==0,"entry starts at wrong pose");
         check(CardRevealAnimation.progress(580,4)==1,"last page card never settles");
+        var turning=CardRevealAnimation.entry(133,0);
+        check(turning.bottomRight()-turning.topRight()>turning.bottomLeft()-turning.topLeft(),
+            "near edge must be taller while the card is turning");
+        var flat=new CardRevealAnimation.Face(-.5,.5,-.5,-.5,.5,.5);
+        for(int index=0;index<5;index++){
+            check(CardRevealAnimation.entry(500+index*18,index).equals(flat),"settled face does not fill its card slot");
+            check(CardRevealAnimation.entry(133+index*18,index).equals(turning),"stagger changes the turning shape");
+        }
         System.out.println("CardRevealAnimationTest passed: bounded layout, staggered entry and 30/60/120 sampling");
     }
 }

@@ -20,11 +20,16 @@ void main(){
     float d=box(p,halfCard*Phase.z),outer=outerBox(p,halfCard*Echo.y);
     // The white panel opens from its center; a broad border survives the center flash.
     float opening=Contour.x;
+    bool badge=ToolStyle>1.5;
+    bool attaching=badge&&ToolStyle<2.5;
+    bool returning=ToolStyle>2.5&&ToolStyle<3.5;
     float hole=1.-smoothstep(-.055,.07,box(p,halfCard*opening*vec2(Contour.w,mix(.98,Material.w,Material.x))));
-    float core=(1.-smoothstep(ToolStyle>2.5?-.065:-.025,ToolStyle>2.5?.09:.045,d))*(1.-hole*mix(opening,smoothstep(.12,.40,opening),Material.x))*Phase.x;
+    float core=(1.-smoothstep(returning?-.065:-.025,returning?.09:.045,d))*(1.-hole*mix(opening,smoothstep(.12,.40,opening),Material.x))*Phase.x;
     float edgeWidth=max(.001,Contour.y)*(1.+.08*sin(p.y*11.+p.x*8.+Phase.w*9.));
     float rim=exp(-pow(abs(d)/edgeWidth,2.))*Phase.y;
-    float glow=exp(-pow(abs(d)/max(ToolStyle>1.5?.22:.15,edgeWidth*1.35),2.))*Phase.y*.80;
+    float attachBloom=attaching?smoothstep(.045,.11,Phase.w)*(1.-smoothstep(.16,.36,Phase.w)):0.;
+    float glowWidth=badge?(attaching?.145+.085*attachBloom:.10):.15;
+    float glow=exp(-pow(abs(d)/max(glowWidth,edgeWidth*1.35),2.))*Phase.y*.80;
     float echo=exp(-pow(abs(outer)/max(.001,Contour.z),2.))*Echo.x*.70*Material.z;
     float sparks=0.,moteGlow=0.;
     for(int i=0;i<18;i++){
@@ -53,7 +58,9 @@ void main(){
     float coverage=white+colored;
     vec3 radiance=mix(vec3(1.),Hue.rgb,Material.x*.65)*sparks*.45+Hue.rgb*moteGlow*mix(.15,.3,Material.x);
     radiance+=Hue.rgb*(glow*.2+echo*.3)*Finish.w;
-    if(ToolStyle>1.5)radiance+=vec3(glow*(Echo.x>0.?.9:.45))*smoothstep(.01,.09,outer);
+    if(badge)radiance+=Hue.rgb*glow*(attaching?.24+.38*attachBloom:.10)*smoothstep(.01,.09,outer);
     vec3 whiteColor=mix(vec3(1.),Hue.rgb,clamp(Hue.a,0.,1.));
+    // A lavender inset separates the lit badge face from its wider, softer outer rim.
+    if(attaching)whiteColor=mix(whiteColor,Hue.rgb,.49*rim*(1.-Echo.z));
     fragColor=vec4((whiteColor*white+Hue.rgb*colored+radiance)*tint.rgb*tint.a,coverage*tint.a);
 }

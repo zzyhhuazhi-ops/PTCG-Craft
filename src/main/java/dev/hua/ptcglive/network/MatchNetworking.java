@@ -21,9 +21,24 @@ public final class MatchNetworking {
         PayloadTypeRegistry.playC2S().register(MatchIntentPayload.ID, MatchIntentPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(MatchStatePayload.ID, MatchStatePayload.CODEC);
         ServerPlayNetworking.registerGlobalReceiver(MatchIntentPayload.ID, (payload, context) -> handle(context.player(), payload));
+        ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
+            var player = handler.player;
+            for (UUID matchId : PtcgServices.tables().resumeForReconnect(player.getUuid())) try {
+                broadcast(server, matchId, "断线玩家已重连，双方可继续操作。", false);
+                open(player, matchId, "网络已恢复；已重新同步服务器对局状态。");
+            } catch (IllegalArgumentException | IllegalStateException ignored) {
+                // A table removed during the handshake is handled by the normal expiry/abort path.
+            }
+        });
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
             subscriptions.remove(handler.player.getUuid());
-            var ended = PtcgServices.tables().disconnectPlayer(handler.player.getUuid());
+            var tables = PtcgServices.tables();
+            var held = tables.suspendForReconnect(handler.player.getUuid());
+            if (!held.isEmpty()) {
+                for (UUID matchId : held) broadcast(server, matchId, "对手连接中断，正在等待重连；双方操作暂时锁定。", false);
+                return;
+            }
+            var ended = tables.disconnectPlayer(handler.player.getUuid());
             for (var entry : List.copyOf(subscriptions.entrySet())) if (ended.contains(entry.getValue().match)) {
                 subscriptions.remove(entry.getKey());
                 var recipient = server.getPlayerManager().getPlayer(entry.getKey());
@@ -33,6 +48,8 @@ public final class MatchNetworking {
         });
         ServerLifecycleEvents.SERVER_STOPPED.register(server -> subscriptions.clear());
         ServerTickEvents.END_SERVER_TICK.register(server -> {
+            for(UUID matchId:PtcgServices.tables().expireReconnects())
+                broadcast(server,matchId,"断线重连超时，本局安全中止，卡盒已解除锁定。请重新打开卡桌。",true);
             for(var update:PtcgServices.tables().tickComputers(++aiTick))broadcast(server,update.match(),update.notice(),update.aborted());
             for(var update:PtcgServices.tables().tickReadAcknowledgements(aiTick))broadcast(server,update.match(),update.notice(),update.aborted());
             if(aiTick%20==0)for(var sub:List.copyOf(subscriptions.values()))if(!PtcgServices.tables().hasMatch(sub.match))
@@ -40,11 +57,14 @@ public final class MatchNetworking {
         });
     }
     public static void open(ServerPlayerEntity player, UUID matchId) {
+        open(player, matchId, "");
+    }
+    private static void open(ServerPlayerEntity player, UUID matchId, String message) {
         var tables=PtcgServices.tables();
         UUID seat = tables.matchSeats(matchId,player.getUuid()).stream().findFirst().orElse(null);
         var view=tables.matchView(matchId,player.getUuid(), seat); // authorize before storing a subscription
         subscriptions.put(player.getUuid(), new Subscription(matchId, seat,view.computer()!=null));
-        send(player, matchId, seat, true, "");
+        send(player, matchId, seat, true, message);
     }
     private static void handle(ServerPlayerEntity player, MatchIntentPayload payload) {
         try {
@@ -103,6 +123,7 @@ public final class MatchNetworking {
         // Build a fresh, recipient-specific DTO for EVERY recipient. Never reuse the acting player's JSON.
         var snapshot = PtcgServices.tables().matchView(match,player.getUuid(), seat);
         PtcgServices.tables().beginComputerPresentation(match,player.getUuid(),snapshot.revision(),open);
-        ServerPlayNetworking.send(player, new MatchStatePayload(open, JSON.toJson(snapshot), message == null ? "操作未完成" : message));
+        ServerPlayNetworking.send(player, new MatchStatePayload(open, JSON.toJson(snapshot), message == null ? "操作未完成" : message,
+            PtcgServices.tables().reconnectPaused(match)));
     }
 }

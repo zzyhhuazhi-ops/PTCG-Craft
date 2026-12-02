@@ -29,7 +29,8 @@ public final class PokemonEffectSelection {
             && "BENCH".equals(effect.arguments().get("position"));
     }
     /** Forced switching follows printed wording: the affected player chooses their replacement. */
-    public static boolean chooserIsTargetOwner(EffectDefinition effect) { return effect.type().equals("force_switch")||opponentKeepsBench(effect); }
+    public static boolean opponentChooses(EffectDefinition effect) { return effect.type().equals("force_switch")||opponentKeepsBench(effect)
+        ||effect.type().equals("switch")&&"OPPONENT".equals(effect.arguments().get("chooser")); }
     public static boolean opponentKeepsBench(EffectDefinition effect) {
         return effect.type().equals("shuffle_unchosen_opponent_bench")
             &&effect.arguments().equals(java.util.Map.of("keep","2","chooser","OPPONENT"));
@@ -122,8 +123,10 @@ public final class PokemonEffectSelection {
         if (!effect.type().equals("retreat") && SWITCHES.contains(effect.type())
             && (!(effect.type().equals("gust")
                 ? Set.of("bind","pokemon_name_contains","pokemon_families","basic_pokemon_only","remaining_hp_max")
-                : effect.type().equals("switch") ? Set.of("bind","pokemon_name_contains","source_only_if_benched") : Set.of("bind","pokemon_name_contains")).containsAll(effect.arguments().keySet()) || !effect.effects().isEmpty()))
+                : effect.type().equals("switch") ? Set.of("bind","pokemon_name_contains","source_only_if_benched","chooser") : Set.of("bind","pokemon_name_contains")).containsAll(effect.arguments().keySet()) || !effect.effects().isEmpty()))
             throw new IllegalArgumentException("通用换位效果不接受未审核参数或嵌套文本");
+        if(effect.type().equals("switch")&&effect.arguments().containsKey("chooser")&&!effect.arguments().equals(java.util.Map.of("chooser","OPPONENT")))
+            throw new IllegalArgumentException("替对方选择换位仅接受指定对手为选择方");
         if(effect.type().equals("gust")&&effect.arguments().containsKey("remaining_hp_max")
             &&!effect.arguments().equals(java.util.Map.of("remaining_hp_max","50")))
             throw new IllegalArgumentException("剩余HP换入仅接受已审核的50HP上限");

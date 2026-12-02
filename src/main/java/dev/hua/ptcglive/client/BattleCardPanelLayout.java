@@ -23,12 +23,13 @@ public record BattleCardPanelLayout(Rect card, Rect panel, int scale, int page, 
     public Rect row(int index) { return new Rect(panel.x() + 8 * scale, panel.y() + (49 + (index - first) * 52) * scale,
         panel.width() - 16 * scale, 46 * scale); }
     public Rect close() { return new Rect(panel.x() + panel.width() / 2 - 36 * scale, panel.bottom() - 28 * scale, 72 * scale, 21 * scale); }
-    /** Wide screens center the lifted face; narrow screens place the same controls beneath it. */
+    /** Center the face when space permits; keep a readable side-by-side group on small landscape windows. */
     public static BattleCardPanelLayout centered(int width,int height,int count,int requestedPage){
         var base=of(width,height,count,requestedPage);int k=base.scale(),gap=12*k,margin=10*k;
         int cw=base.card().width(),ch=base.card().height(),right=width/2+cw/2+gap,room=width-margin-right;
         if(room>=174*k)return new BattleCardPanelLayout(new Rect((width-cw)/2,(height-ch)/2,cw,ch),
             new Rect(right,(height-base.panel().height())/2,Math.min(room,base.panel().width()),base.panel().height()),k,base.page(),base.pages(),base.first(),base.end());
+        if(width>=height)return base;
         int capacity=Math.max(1,Math.min(3,(height-250*k)/(52*k)));
         int pages=Math.max(1,(count+capacity-1)/capacity),page=Math.clamp(requestedPage,0,pages-1),first=page*capacity,end=Math.min(count,first+capacity);
         int ph=(86+Math.max(1,end-first)*52)*k,pw=Math.min(width-2*margin,248*k);

@@ -25,8 +25,16 @@ public record PokemonProfile(
      */
     String evolvesFromName,
     PokemonPlacementRule placementRule,
-    PokemonPrintedRules printedRules
+    PokemonPrintedRules printedRules,
+    String stageTwoBaseName
 ) {
+    public PokemonProfile(int hitPoints,int retreatCost,String evolvesFromDefinitionId,EnergyType weaknessType,
+                          int weaknessMultiplier,EnergyType resistanceType,int resistanceAmount,int prizeCards,
+                          List<AttackDefinition> attacks,List<AbilityDefinition> abilities,EnergyType pokemonType,
+                          String pokemonName,String evolvesFromName,PokemonPlacementRule placementRule,PokemonPrintedRules printedRules) {
+        this(hitPoints,retreatCost,evolvesFromDefinitionId,weaknessType,weaknessMultiplier,resistanceType,resistanceAmount,
+            prizeCards,attacks,abilities,pokemonType,pokemonName,evolvesFromName,placementRule,printedRules,null);
+    }
     /** Ordinary Pokémon and existing callers retain their original printed rules. */
     public PokemonProfile(int hitPoints,int retreatCost,String evolvesFromDefinitionId,EnergyType weaknessType,
                           int weaknessMultiplier,EnergyType resistanceType,int resistanceAmount,int prizeCards,
@@ -77,7 +85,9 @@ public record PokemonProfile(
         if (pokemonName != null && pokemonName.isBlank()) throw new IllegalArgumentException("宝可梦卡名不能为空字符串");
         if (evolvesFromName != null && evolvesFromName.isBlank()) throw new IllegalArgumentException("进化来源卡名不能为空字符串");
         // The representative printing keeps stage-depth queries (Rare Candy, stage filters) on the existing ID chain.
-        if (evolvesFromName != null && evolvesFromDefinitionId == null)
+        if(stageTwoBaseName!=null&&(stageTwoBaseName.isBlank()||evolvesFromName==null))
+            throw new IllegalArgumentException("二阶进化链须包含基础和一阶宝可梦的卡名");
+        if (evolvesFromName != null && evolvesFromDefinitionId == null && stageTwoBaseName==null)
             throw new IllegalArgumentException("按卡名进化时仍须给出一个代表性的进化来源卡号");
         if (weaknessType == null && weaknessMultiplier != 0) throw new IllegalArgumentException("没有弱点类型时不能设置倍率");
         if (weaknessType != null && weaknessMultiplier < 1) throw new IllegalArgumentException("弱点倍率必须至少为 1");
@@ -96,14 +106,19 @@ public record PokemonProfile(
         }
         abilities = List.copyOf(abilitiesById.values());
     }
-    public boolean isEvolution() { return evolvesFromDefinitionId != null; }
+    public boolean isEvolution() { return evolvesFromDefinitionId != null || evolvesFromName!=null; }
     /**
      * Official rule: an Evolution card may be played on a Pokémon whose printed name matches "Evolves from",
      * whichever printing it is. Legacy data without names keeps the exact definition-ID match.
      */
     public boolean evolvesFrom(String sourceDefinitionId, PokemonProfile source) {
-        if (evolvesFromName != null && source != null && evolvesFromName.equals(source.pokemonName())) return true;
+        if (source != null && matchesParentName(source.pokemonName())) return true;
         return sourceDefinitionId != null && sourceDefinitionId.equals(evolvesFromDefinitionId);
+    }
+    public boolean matchesParentName(String name) {
+        if (name == null || evolvesFromName == null) return false;
+        return evolvesFromName.equals(name) || evolvesFromName.contains(" or ")
+            && java.util.Arrays.asList(evolvesFromName.split(" or ")).contains(name);
     }
     public java.util.Optional<AttackDefinition> attack(String id) { return attacks.stream().filter(attack -> attack.id().equals(id)).findFirst(); }
     public java.util.Optional<AbilityDefinition> ability(String id) { return abilities.stream().filter(ability -> ability.id().equals(id)).findFirst(); }

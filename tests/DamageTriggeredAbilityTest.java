@@ -14,7 +14,41 @@ public final class DamageTriggeredAbilityTest {
         damagedOwnerOrder(); wholeAttackFirst(); surviveOverkill(); damageNotCounters(); locationFilter();
         immunityAndDisabled(); simultaneousAndDirectKO(); coinSurvival(); malformedAtomic(); healingMode();
         reducedDamageAndRecoil();
+        scolipedePrintings();
         System.out.println("DamageTriggeredAbilityTest passed: actual damage, defender order, whole attack first, pre-KO survival and filtering");
+    }
+    static void scolipedePrintings() {
+        // Exercise the startup audit gate as well as the combat JSON below.
+        BundledRules.loadCardDefinitions();
+        try (var stream=DamageTriggeredAbilityTest.class.getResourceAsStream("/data/ptcglive/combat/generated-zsv10-5.json")) {
+            var cards=JsonParser.parseReader(new java.io.InputStreamReader(Objects.requireNonNull(stream),java.nio.charset.StandardCharsets.UTF_8))
+                .getAsJsonObject().getAsJsonArray("cards");
+            for (String id:List.of("zsv10-5_en_056","zsv10-5_en_134")) {
+                com.google.gson.JsonObject printed=null;
+                for(var value:cards) if(value.getAsJsonObject().get("id").getAsString().equals(id)) printed=value.getAsJsonObject();
+                check(printed!=null,"蜈蚣王印刷版本缺少规则："+id);
+                var reaction=BundledCombatData.ability(printed.getAsJsonArray("abilities").get(0).getAsJsonObject(),EffectRegistry.standard());
+                for(int damage:List.of(0,10,300)) for(boolean bench:List.of(false,true)) {
+                    var m=fixture(attack(damage,bench?",\"damageTarget\":\"ALL_OPPONENT_BENCH\"":""),reaction);
+                    m.attack(A,"hit"); finishTriggers(m);
+                    check(m.activePokemonView(A).conditions().contains(SpecialCondition.POISONED)==(!bench&&damage>0),
+                        id+" 毒刺应仅由战斗场上的攻击伤害触发，且致命伤害仍触发");
+                }
+                var raw=printed.getAsJsonArray("attacks").get(0).getAsJsonObject().deepCopy();
+                raw.add("energyCost",new com.google.gson.JsonObject());
+                var hit=BundledCombatData.attack(raw,EffectRegistry.standard());
+                for(boolean poisoned:List.of(false,true)) for(UUID player:List.of(GeneratedRuleBatch28Test.A,GeneratedRuleBatch28Test.B)) {
+                    var config=new GeneratedRuleBatch28Test.Config();config.attack=hit;config.defenderAttack=hit;
+                    config.ownHp=1000;config.defenderHp=1000;
+                    var m=GeneratedRuleBatch28Test.fixture(config);
+                    if(!m.currentPlayer().equals(player))m.endTurn(m.currentPlayer());
+                    UUID defender=player.equals(GeneratedRuleBatch28Test.A)?GeneratedRuleBatch28Test.B:GeneratedRuleBatch28Test.A;
+                    if(poisoned)m.applySpecialConditionByEffect(player,defender,SpecialCondition.POISONED);
+                    m.attack(player,hit.id());
+                    check(m.lastAttack().finalDamage()==(poisoned?180:90),id+" 毒液冲击条件伤害错误");
+                }
+            }
+        } catch(java.io.IOException error) { throw new java.io.UncheckedIOException(error); }
     }
     static AbilityDefinition ability(String id,boolean activeOnly,boolean lethalOnly,boolean optional,String effects) {
         return BundledCombatData.ability(JsonParser.parseString("""

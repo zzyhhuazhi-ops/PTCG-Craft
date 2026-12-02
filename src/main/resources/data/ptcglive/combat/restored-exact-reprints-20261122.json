@@ -1,0 +1,5551 @@
+{
+  "schemaVersion": 1,
+  "dataVersion": "2026-11-22",
+  "cards": [
+    {
+      "id": "bw10_en_101",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "turn_attack_bonus",
+          "target": "SELF",
+          "amount": 10,
+          "include_own_active": true,
+          "per_opponent_prize_taken": true
+        }
+      ]
+    },
+    {
+      "id": "bw1_en_108",
+      "kind": "ENERGY",
+      "energyType": "LIGHTNING"
+    },
+    {
+      "id": "bw3_en_101",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "shuffle_hand",
+          "target": "SELF"
+        },
+        {
+          "type": "shuffle_hand",
+          "target": "OPPONENT_ACTIVE"
+        },
+        {
+          "type": "draw",
+          "target": "SELF",
+          "amount": 1,
+          "count_type": "PRIZE_COUNT",
+          "count_target": "SELF"
+        },
+        {
+          "type": "draw",
+          "target": "OPPONENT_ACTIVE",
+          "amount": 1,
+          "count_type": "PRIZE_COUNT",
+          "count_target": "OPPONENT_ACTIVE"
+        }
+      ]
+    },
+    {
+      "id": "bw7_en_147",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effect": {
+        "opcode": "DRAW_UNTIL_HAND_SIZE",
+        "amount": 6
+      }
+    },
+    {
+      "id": "bw7_en_148",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effect": {
+        "opcode": "DRAW",
+        "amount": 3
+      }
+    },
+    {
+      "id": "bw7_en_149",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "search_deck",
+          "target": "DECK",
+          "amount": 1,
+          "minimum": 0,
+          "card_category": "TRAINER",
+          "reveal": "true"
+        }
+      ]
+    },
+    {
+      "id": "bw8_en_135",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "shuffle_hand",
+          "target": "SELF"
+        },
+        {
+          "type": "draw",
+          "target": "SELF",
+          "amount": 1,
+          "count_type": "BENCH_COUNT",
+          "count_target": "SELF"
+        },
+        {
+          "type": "draw",
+          "target": "SELF",
+          "amount": 1,
+          "count_type": "BENCH_COUNT",
+          "count_target": "OPPONENT_ACTIVE"
+        }
+      ]
+    },
+    {
+      "id": "bw9_en_115",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "reveal_hand",
+          "target": "OPPONENT_ACTIVE"
+        },
+        {
+          "type": "opponent_hand_to_deck",
+          "target": "OPPONENT_ACTIVE",
+          "amount": 60,
+          "card_category": "TRAINER",
+          "trainer_category": "ITEM",
+          "bind": "shuffled-items"
+        },
+        {
+          "type": "draw",
+          "target": "SELF",
+          "amount": 1,
+          "count_bind": "shuffled-items"
+        }
+      ]
+    },
+    {
+      "id": "bw9_en_116",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effect": {
+        "opcode": "DISCARD_HAND_DRAW",
+        "amount": 7
+      }
+    },
+    {
+      "id": "me5-5c_en_018",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "shuffle_hand",
+          "target": "SELF"
+        },
+        {
+          "type": "shuffle_hand",
+          "target": "OPPONENT_ACTIVE"
+        },
+        {
+          "type": "draw",
+          "target": "SELF",
+          "amount": 1,
+          "count_type": "PRIZE_COUNT",
+          "count_target": "SELF"
+        },
+        {
+          "type": "draw",
+          "target": "OPPONENT_ACTIVE",
+          "amount": 1,
+          "count_type": "PRIZE_COUNT",
+          "count_target": "OPPONENT_ACTIVE"
+        }
+      ]
+    },
+    {
+      "id": "me5-5c_en_024",
+      "kind": "POKEMON",
+      "hitPoints": 190,
+      "retreatCost": 2,
+      "evolvesFromDefinitionId": null,
+      "weakness": {
+        "type": "PSYCHIC",
+        "multiplier": 2
+      },
+      "resistance": null,
+      "prizeCards": 2,
+      "pokemonName": "Buzzwole-GX",
+      "pokemonType": "FIGHTING",
+      "attacks": [
+        {
+          "id": "jet-punch",
+          "nameZh": "喷射重拳",
+          "energyCost": {
+            "FIGHTING": 1
+          },
+          "baseDamage": 30,
+          "damageType": "FIGHTING",
+          "effectSupport": "SUPPORTED",
+          "triggers": [
+            {
+              "trigger": "AFTER_ATTACK",
+              "effects": [
+                {
+                  "type": "bench_damage",
+                  "amount": 30,
+                  "target": "SELECT_OPPONENT_POKEMON"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "knuckle-impact",
+          "nameZh": "拳斗冲击",
+          "energyCost": {
+            "FIGHTING": 3
+          },
+          "baseDamage": 160,
+          "damageType": "FIGHTING",
+          "effectSupport": "SUPPORTED",
+          "triggers": [
+            {
+              "trigger": "AFTER_ATTACK",
+              "effects": [
+                {
+                  "type": "prevent_attack",
+                  "target": "SELF",
+                  "duration": "SOURCE_NEXT_TURN_END"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "absorption-gx",
+          "nameZh": "膨胀GX",
+          "energyCost": {
+            "FIGHTING": 3
+          },
+          "baseDamage": 0,
+          "damageType": "FIGHTING",
+          "effectSupport": "SUPPORTED",
+          "effects": [
+            {
+              "type": "damage_per_prize",
+              "target": "SELF",
+              "amount": 40,
+              "prize_count": "REMAINING"
+            }
+          ],
+          "usageLimit": {
+            "group": "gx-attack",
+            "period": "GAME"
+          }
+        }
+      ]
+    },
+    {
+      "id": "me5-5c_en_025",
+      "kind": "POKEMON",
+      "hitPoints": 240,
+      "retreatCost": 3,
+      "evolvesFromDefinitionId": null,
+      "weakness": {
+        "type": "FIGHTING",
+        "multiplier": 2
+      },
+      "resistance": {
+        "type": "METAL",
+        "amount": 20
+      },
+      "prizeCards": 3,
+      "pokemonName": "Pikachu & Zekrom-GX",
+      "pokemonType": "LIGHTNING",
+      "attacks": [
+        {
+          "id": "full-blitz",
+          "nameZh": "满溢驱动",
+          "energyCost": {
+            "LIGHTNING": 3
+          },
+          "baseDamage": 150,
+          "damageType": "LIGHTNING",
+          "effectSupport": "SUPPORTED",
+          "triggers": [
+            {
+              "trigger": "AFTER_ATTACK",
+              "effects": [
+                {
+                  "type": "attach_energy",
+                  "source": "DECK",
+                  "target": "SELECT_OWN_POKEMON",
+                  "target_scope": "OWN_FIELD",
+                  "amount": 3,
+                  "minimum": 0,
+                  "basic_energy_only": true,
+                  "energy_type": "LIGHTNING"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "tag-bolt-gx",
+          "nameZh": "联手伏特GX",
+          "energyCost": {
+            "LIGHTNING": 3
+          },
+          "baseDamage": 200,
+          "damageType": "LIGHTNING",
+          "effectSupport": "SUPPORTED",
+          "triggers": [
+            {
+              "trigger": "AFTER_ATTACK",
+              "effects": [
+                {
+                  "type": "conditional",
+                  "conditions": [
+                    {
+                      "type": "HAS_EXTRA_ATTACK_ENERGY",
+                      "target": "SELF",
+                      "value": 3,
+                      "energy_type": "LIGHTNING"
+                    }
+                  ],
+                  "effects": [
+                    {
+                      "type": "bench_damage",
+                      "amount": 170,
+                      "target": "SELECT_OPPONENT_POKEMON"
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "usageLimit": {
+            "group": "gx-attack",
+            "period": "GAME"
+          }
+        }
+      ]
+    },
+    {
+      "id": "me5-5c_en_027",
+      "kind": "POKEMON",
+      "hitPoints": 110,
+      "retreatCost": 2,
+      "evolvesFromDefinitionId": null,
+      "weakness": {
+        "type": "FIGHTING",
+        "multiplier": 2
+      },
+      "resistance": null,
+      "prizeCards": 1,
+      "pokemonName": "Raikou",
+      "pokemonType": "LIGHTNING",
+      "attacks": [
+        {
+          "id": "amazing-shot",
+          "nameZh": "奇幻射击",
+          "energyCost": {
+            "GRASS": 1,
+            "LIGHTNING": 1,
+            "METAL": 1
+          },
+          "baseDamage": 120,
+          "damageType": "LIGHTNING",
+          "effectSupport": "SUPPORTED",
+          "triggers": [
+            {
+              "trigger": "AFTER_ATTACK",
+              "effects": [
+                {
+                  "type": "bench_damage",
+                  "target": "SELECT_OPPONENT_POKEMON",
+                  "amount": 120
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "me5-5c_en_029",
+      "kind": "POKEMON",
+      "hitPoints": 280,
+      "retreatCost": 2,
+      "evolvesFromDefinitionId": "swsh9_en_122",
+      "weakness": {
+        "type": "FIGHTING",
+        "multiplier": 2
+      },
+      "resistance": null,
+      "prizeCards": 2,
+      "pokemonName": "Arceus VSTAR",
+      "evolvesFromName": "Arceus V",
+      "pokemonType": "COLORLESS",
+      "attacks": [
+        {
+          "id": "trinity-nova",
+          "nameZh": "三重新星",
+          "energyCost": {
+            "COLORLESS": 3
+          },
+          "baseDamage": 200,
+          "damageType": "COLORLESS",
+          "effectSupport": "SUPPORTED",
+          "triggers": [
+            {
+              "trigger": "AFTER_ATTACK",
+              "effects": [
+                {
+                  "type": "attach_energy",
+                  "target": "SELECT_OWN_POKEMON",
+                  "source": "DECK",
+                  "amount": 3,
+                  "minimum": 0,
+                  "basic_energy_only": true,
+                  "target_scope": "OWN_FIELD",
+                  "target_pokemon_families": "V",
+                  "distribution": "ANY"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "abilities": [
+        {
+          "id": "ability-starbirth",
+          "nameZh": "[特性] 星耀诞生",
+          "kind": "ACTIVATED_ONCE_PER_GAME",
+          "effects": [
+            {
+              "type": "search_deck",
+              "target": "DECK",
+              "amount": 2,
+              "minimum": 1
+            }
+          ],
+          "usageLimit": {
+            "group": "vstar-power",
+            "period": "GAME"
+          },
+          "effectSupport": "SUPPORTED"
+        }
+      ]
+    },
+    {
+      "id": "me5-5c_en_030",
+      "kind": "POKEMON",
+      "hitPoints": 30,
+      "retreatCost": 1,
+      "evolvesFromDefinitionId": null,
+      "weakness": {
+        "type": "LIGHTNING",
+        "multiplier": 2
+      },
+      "resistance": null,
+      "prizeCards": 1,
+      "pokemonName": "Magikarp",
+      "pokemonType": "WATER",
+      "attacks": [
+        {
+          "id": "expert-splasher",
+          "nameZh": "跳跃高手",
+          "energyCost": {
+            "WATER": 1
+          },
+          "baseDamage": 10,
+          "damageType": "WATER",
+          "effectSupport": "SUPPORTED",
+          "effects": [
+            {
+              "type": "coin_flip",
+              "flips": 2,
+              "effects": [
+                {
+                  "type": "conditional",
+                  "conditions": [
+                    {
+                      "type": "COIN_RESULT",
+                      "value": "ALL_HEADS"
+                    }
+                  ],
+                  "effects": [
+                    {
+                      "type": "damage",
+                      "target": "OPPONENT_ACTIVE",
+                      "amount": 20
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "me5-5m_en_001",
+      "kind": "POKEMON",
+      "hitPoints": 60,
+      "retreatCost": 1,
+      "evolvesFromDefinitionId": null,
+      "weakness": {
+        "type": "DARKNESS",
+        "multiplier": 2
+      },
+      "resistance": {
+        "type": "FIGHTING",
+        "amount": 30
+      },
+      "prizeCards": 1,
+      "pokemonName": "Mew",
+      "pokemonType": "PSYCHIC",
+      "attacks": [
+        {
+          "id": "psychic",
+          "nameZh": "精神强念",
+          "energyCost": {
+            "PSYCHIC": 2
+          },
+          "baseDamage": 10,
+          "damageType": "PSYCHIC",
+          "effectSupport": "SUPPORTED",
+          "damageModifiers": [
+            {
+              "basis": "DEFENDER_ATTACHED_ENERGY_COUNT",
+              "amountPerUnit": 40
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "me5-5m_en_002",
+      "kind": "POKEMON",
+      "hitPoints": 60,
+      "retreatCost": 1,
+      "evolvesFromDefinitionId": null,
+      "weakness": {
+        "type": "DARKNESS",
+        "multiplier": 2
+      },
+      "resistance": {
+        "type": "FIGHTING",
+        "amount": 30
+      },
+      "prizeCards": 1,
+      "pokemonName": "Mew",
+      "pokemonType": "PSYCHIC",
+      "attacks": [
+        {
+          "id": "psychic",
+          "nameZh": "精神强念",
+          "energyCost": {
+            "PSYCHIC": 2
+          },
+          "baseDamage": 10,
+          "damageType": "PSYCHIC",
+          "effectSupport": "SUPPORTED",
+          "damageModifiers": [
+            {
+              "basis": "DEFENDER_ATTACHED_ENERGY_COUNT",
+              "amountPerUnit": 40
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "me5-5m_en_003",
+      "kind": "POKEMON",
+      "hitPoints": 60,
+      "retreatCost": 1,
+      "evolvesFromDefinitionId": null,
+      "weakness": {
+        "type": "DARKNESS",
+        "multiplier": 2
+      },
+      "resistance": {
+        "type": "FIGHTING",
+        "amount": 30
+      },
+      "prizeCards": 1,
+      "pokemonName": "Mew",
+      "pokemonType": "PSYCHIC",
+      "attacks": [
+        {
+          "id": "psychic",
+          "nameZh": "精神强念",
+          "energyCost": {
+            "PSYCHIC": 2
+          },
+          "baseDamage": 10,
+          "damageType": "PSYCHIC",
+          "effectSupport": "SUPPORTED",
+          "damageModifiers": [
+            {
+              "basis": "DEFENDER_ATTACHED_ENERGY_COUNT",
+              "amountPerUnit": 40
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sm10_en_209",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "conditional",
+          "conditions": [
+            {
+              "type": "POKEMON_COUNT",
+              "target": "ALL_OWN_POKEMON",
+              "has_abilities": true,
+              "value": 0,
+              "comparison": "=="
+            }
+          ],
+          "effects": [
+            {
+              "type": "search_deck",
+              "target": "DECK",
+              "amount": 2,
+              "minimum": 0,
+              "card_category": "TRAINER",
+              "reveal": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sm10_en_210",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "search_deck",
+          "target": "DECK",
+          "amount": 2,
+          "minimum": 2,
+          "top_count": 4,
+          "reveal": false
+        }
+      ]
+    },
+    {
+      "id": "sm10_en_212",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "discard",
+          "target": "HAND",
+          "amount": 2,
+          "minimum": 2,
+          "as_cost": true,
+          "card_category": "ENERGY",
+          "basic_energy_only": true,
+          "energy_type": "METAL"
+        },
+        {
+          "type": "search_discard_pile",
+          "target": "DISCARD",
+          "amount": 1,
+          "minimum": 1,
+          "card_category": "TRAINER",
+          "destination": "DECK_SHUFFLED"
+        }
+      ]
+    },
+    {
+      "id": "sm10_en_214",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "attach_energy",
+          "target": "SELECT_OWN_POKEMON",
+          "amount": 2,
+          "minimum": 0,
+          "source": "HAND",
+          "basic_energy_only": true,
+          "energy_type": "FIRE",
+          "target_scope": "OWN_FIELD",
+          "distribution": "SAME_TARGET",
+          "bind": "welder"
+        },
+        {
+          "type": "conditional",
+          "conditions": [
+            {
+              "type": "BOUND_COUNT",
+              "bind": "welder",
+              "value": 1,
+              "comparison": ">="
+            }
+          ],
+          "effects": [
+            {
+              "type": "draw",
+              "target": "SELF",
+              "amount": 3
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sm10_en_229",
+      "kind": "TRAINER",
+      "trainerCategory": "TOOL",
+      "automaticEffects": [
+        {
+          "id": "beast-bringer",
+          "nameZh": "beast-bringer",
+          "eventPolicy": {
+            "trigger": "ON_KNOCKOUT",
+            "watch": "OPPONENT_FIELD",
+            "cause": "SOURCE_ATTACK_DAMAGE",
+            "activeOnly": true,
+            "optional": false,
+            "usage": "NONE"
+          },
+          "triggers": [
+            {
+              "trigger": "ON_KNOCKOUT",
+              "conditions": [
+                {
+                  "type": "PRIZE_COUNT",
+                  "target": "SELF",
+                  "value": 6,
+                  "comparison": "=="
+                },
+                {
+                  "type": "IS_FAMILY",
+                  "target": "SELF",
+                  "pokemon_family": "ULTRA_BEAST"
+                },
+                {
+                  "type": "OR",
+                  "conditions": [
+                    {
+                      "type": "IS_GX",
+                      "target": "TRIGGER_POKEMON"
+                    },
+                    {
+                      "type": "IS_LEGACY_EX",
+                      "target": "TRIGGER_POKEMON"
+                    }
+                  ]
+                }
+              ],
+              "effects": [
+                {
+                  "type": "extra_prize_for_trigger_ko",
+                  "target": "TRIGGER_POKEMON",
+                  "amount": 1
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sm10_en_230",
+      "kind": "TRAINER",
+      "trainerCategory": "ITEM",
+      "effects": [
+        {
+          "type": "discard",
+          "target": "HAND",
+          "amount": 2,
+          "minimum": 2,
+          "as_cost": true
+        },
+        {
+          "type": "search_deck",
+          "target": "DECK",
+          "amount": 2,
+          "minimum": 0,
+          "card_category": "POKEMON",
+          "pokemon_types": "LIGHTNING",
+          "pokemon_families": "GX|EX_LEGACY",
+          "reveal": true
+        }
+      ]
+    },
+    {
+      "id": "sm10_en_232",
+      "kind": "TRAINER",
+      "trainerCategory": "TOOL",
+      "effects": [
+        {
+          "type": "attack_damage_modifier",
+          "target": "SELF",
+          "amount": -70,
+          "direction": "RECEIVED",
+          "opponent_only": true,
+          "conditions": [
+            {
+              "type": "IS_TYPE",
+              "target": "SELF",
+              "pokemon_type": "METAL"
+            }
+          ]
+        }
+      ],
+      "automaticEffects": [
+        {
+          "id": "opponent-turn-expiry",
+          "nameZh": "对手回合结束弃置",
+          "eventPolicy": {
+            "trigger": "ON_TURN_END",
+            "turn": "OPPONENT",
+            "optional": false,
+            "usage": "NONE"
+          },
+          "triggers": [
+            {
+              "trigger": "ON_TURN_END",
+              "effects": [
+                {
+                  "type": "discard_source"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sm11-5_en_067",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "choice",
+          "require_usable_option": true,
+          "effects": [
+            {
+              "type": "select_pokemon",
+              "target": "SELECT_OWN_POKEMON",
+              "position": "BENCH",
+              "damage_counters_exact": 0,
+              "effects": [
+                {
+                  "type": "discard_pokemon",
+                  "target": "CHOSEN_POKEMON"
+                }
+              ]
+            },
+            {
+              "type": "select_pokemon",
+              "target": "SELECT_OWN_POKEMON",
+              "position": "BENCH",
+              "damage_counters_exact": 0,
+              "target_count": 2,
+              "effects": [
+                {
+                  "type": "discard_pokemon",
+                  "target": "CHOSEN_POKEMON"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sm11-5_en_068",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "opponent_choose_discard",
+          "target": "OPPONENT_ACTIVE",
+          "amount": 2
+        },
+        {
+          "type": "opponent_choose_discard",
+          "target": "SELF",
+          "amount": 2
+        }
+      ]
+    },
+    {
+      "id": "sm11-5_en_150",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "search_discard_pile",
+          "target": "DISCARD",
+          "amount": 3,
+          "minimum": 3,
+          "card_category": "POKEMON",
+          "pokemon_name_contains": "Alolan",
+          "destination": "HAND"
+        }
+      ]
+    },
+    {
+      "id": "sm11-5_en_154",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "choice",
+          "require_usable_option": true,
+          "effects": [
+            {
+              "type": "search_deck",
+              "target": "DECK",
+              "amount": 1,
+              "minimum": 1,
+              "top_count": 5,
+              "destination": "DECK_TOP_AFTER_SHUFFLE",
+              "reveal": false
+            },
+            {
+              "type": "search_deck",
+              "target": "DECK",
+              "amount": 1,
+              "minimum": 1,
+              "top_count": 5,
+              "destination": "DECK_TOP_AFTER_SHUFFLE",
+              "reveal": false,
+              "source_owner": "OPPONENT"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sm11-5_en_156",
+      "kind": "TRAINER",
+      "trainerCategory": "STADIUM",
+      "effects": [
+        {
+          "type": "attack_damage_modifier",
+          "target": "ALL_OWN_POKEMON",
+          "amount": -30,
+          "direction": "RECEIVED",
+          "opponent_only": true,
+          "conditions": [
+            {
+              "type": "IS_BASIC",
+              "target": "SELF"
+            },
+            {
+              "type": "OR",
+              "conditions": [
+                {
+                  "type": "IS_TYPE",
+                  "target": "SELF",
+                  "pokemon_type": "GRASS"
+                },
+                {
+                  "type": "IS_TYPE",
+                  "target": "SELF",
+                  "pokemon_type": "LIGHTNING"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "attack_damage_modifier",
+          "target": "ALL_OPPONENT_POKEMON",
+          "amount": -30,
+          "direction": "RECEIVED",
+          "opponent_only": true,
+          "conditions": [
+            {
+              "type": "IS_BASIC",
+              "target": "SELF"
+            },
+            {
+              "type": "OR",
+              "conditions": [
+                {
+                  "type": "IS_TYPE",
+                  "target": "SELF",
+                  "pokemon_type": "GRASS"
+                },
+                {
+                  "type": "IS_TYPE",
+                  "target": "SELF",
+                  "pokemon_type": "LIGHTNING"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sm11-5_en_157",
+      "kind": "TRAINER",
+      "trainerCategory": "STADIUM",
+      "activation": {
+        "usage": "ONCE_PER_PLAYER_TURN",
+        "effects": [
+          {
+            "type": "search_deck",
+            "target": "DECK",
+            "amount": 1,
+            "minimum": 0,
+            "card_category": "POKEMON",
+            "basic_pokemon_only": true,
+            "pokemon_types": "WATER|FIGHTING",
+            "destination": "BENCH"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sm11-5_en_158",
+      "kind": "TRAINER",
+      "trainerCategory": "STADIUM",
+      "activation": {
+        "usage": "ONCE_PER_PLAYER_TURN",
+        "effects": [
+          {
+            "type": "search_discard_pile",
+            "target": "DISCARD",
+            "amount": 2,
+            "minimum": 2,
+            "card_category": "ENERGY",
+            "basic_energy_only": true,
+            "energy_type": "METAL",
+            "destination": "HAND"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sm11-5_en_159",
+      "kind": "TRAINER",
+      "trainerCategory": "STADIUM",
+      "automaticEffects": [
+        {
+          "id": "shrine-of-punishment",
+          "nameZh": "Shrine of Punishment",
+          "eventPolicy": {
+            "trigger": "ON_POKEMON_CHECKUP",
+            "optional": false,
+            "usage": "NONE"
+          },
+          "triggers": [
+            {
+              "trigger": "ON_POKEMON_CHECKUP",
+              "effects": [
+                {
+                  "type": "damage_counter",
+                  "target": "ALL_OWN_POKEMON",
+                  "amount": 1,
+                  "pokemon_families": "GX|EX_LEGACY"
+                },
+                {
+                  "type": "damage_counter",
+                  "target": "ALL_OPPONENT_POKEMON",
+                  "amount": 1,
+                  "pokemon_families": "GX|EX_LEGACY"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sm11_en_231",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "draw_until_at_turn_end",
+          "amount": 8
+        }
+      ]
+    },
+    {
+      "id": "sm11_en_232",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "remove_attack_effects",
+          "target": "SELF",
+          "scope": "OWN"
+        }
+      ]
+    },
+    {
+      "id": "sm11_en_233",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "draw",
+          "target": "SELF",
+          "amount": 2
+        },
+        {
+          "type": "conditional",
+          "conditions": [
+            {
+              "type": "IS_FAMILY",
+              "target": "OWN_ACTIVE",
+              "pokemon_family": "TAG_TEAM"
+            }
+          ],
+          "effects": [
+            {
+              "type": "draw",
+              "target": "SELF",
+              "amount": 2
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sm11_en_234",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "select_pokemon",
+          "target": "SELECT_OPPONENT_POKEMON",
+          "bind": "counter-source",
+          "damage_counters_min": 1,
+          "effects": [
+            {
+              "type": "select_pokemon",
+              "target": "SELECT_OPPONENT_POKEMON",
+              "exclude_ref": "counter-source",
+              "effects": [
+                {
+                  "type": "move_damage_counter",
+                  "target": "SELF",
+                  "source_ref": "counter-source",
+                  "destination": "CHOSEN_POKEMON",
+                  "amount": 3,
+                  "up_to": true,
+                  "opponent_transfer": true
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sm11_en_236",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "search_deck",
+          "target": "DECK",
+          "amount": 3,
+          "minimum": 0,
+          "card_category": "POKEMON",
+          "retreat_cost_min": 4,
+          "retreat_cost_max": 4,
+          "reveal": true
+        }
+      ]
+    },
+    {
+      "id": "sm11_en_250",
+      "kind": "TRAINER",
+      "trainerCategory": "ITEM",
+      "effects": [
+        {
+          "type": "search_deck",
+          "target": "DECK",
+          "amount": 1,
+          "minimum": 0,
+          "card_category": "POKEMON",
+          "pokemon_families": "GX",
+          "reveal": true
+        }
+      ]
+    },
+    {
+      "id": "sm11_en_251",
+      "kind": "TRAINER",
+      "trainerCategory": "TOOL",
+      "automaticEffects": [
+        {
+          "id": "opponent-turn-expiry",
+          "nameZh": "对手回合结束弃置",
+          "eventPolicy": {
+            "trigger": "ON_TURN_END",
+            "turn": "OPPONENT",
+            "optional": false,
+            "usage": "NONE"
+          },
+          "triggers": [
+            {
+              "trigger": "ON_TURN_END",
+              "effects": [
+                {
+                  "type": "discard_source"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "attack-retaliation",
+          "nameZh": "受到招式伤害后反击",
+          "eventPolicy": {
+            "trigger": "ON_DAMAGE",
+            "watch": "SELF",
+            "from": "OPPONENT_ATTACK",
+            "activeOnly": true,
+            "lethalOnly": false,
+            "optional": false,
+            "usage": "NONE",
+            "minimumDamage": 180
+          },
+          "triggers": [
+            {
+              "trigger": "ON_DAMAGE",
+              "effects": [
+                {
+                  "type": "damage_counter",
+                  "target": "ATTACKING_POKEMON",
+                  "amount": 10
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sm11_en_252",
+      "kind": "TRAINER",
+      "trainerCategory": "TOOL",
+      "effects": [
+        {
+          "type": "attack_cost_modifier",
+          "target": "SELF",
+          "amount": -1,
+          "energy_type": "FIGHTING",
+          "conditions": [
+            {
+              "type": "PRIZE_COUNT",
+              "target": "SELF",
+              "compare_to": "OPPONENT",
+              "comparison": ">"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sm11_en_253",
+      "kind": "TRAINER",
+      "trainerCategory": "ITEM",
+      "effects": [
+        {
+          "type": "shuffle_hand",
+          "target": "OPPONENT_ACTIVE"
+        },
+        {
+          "type": "draw",
+          "target": "OPPONENT_ACTIVE",
+          "amount": 1,
+          "count_type": "PRIZE_COUNT",
+          "count_target": "OPPONENT_ACTIVE"
+        }
+      ]
+    },
+    {
+      "id": "sm11_en_254",
+      "kind": "TRAINER",
+      "trainerCategory": "ITEM",
+      "effects": [
+        {
+          "type": "select_pokemon",
+          "target": "SELECT_OWN_POKEMON",
+          "pokemon_families": "TAG_TEAM",
+          "effects": [
+            {
+              "amount": 2,
+              "destination_scope": "OWN_FIELD",
+              "minimum": 1,
+              "target": "CHOSEN_POKEMON",
+              "type": "move_energy",
+              "count_mode": "UNITS"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sm11_en_255",
+      "kind": "TRAINER",
+      "trainerCategory": "TOOL",
+      "effects": [
+        {
+          "type": "retreat_cost_modifier",
+          "target": "SELF",
+          "amount": -1
+        },
+        {
+          "type": "discard_from_field_to_hand",
+          "target": "SELF"
+        }
+      ]
+    },
+    {
+      "id": "sm11_en_256",
+      "kind": "TRAINER",
+      "trainerCategory": "STADIUM",
+      "activation": {
+        "usage": "ONCE_PER_PLAYER_TURN",
+        "effects": [
+          {
+            "type": "discard",
+            "target": "HAND",
+            "amount": 1,
+            "minimum": 1,
+            "as_cost": true
+          },
+          {
+            "type": "search_deck",
+            "target": "DECK",
+            "amount": 1,
+            "minimum": 0,
+            "card_category": "ENERGY",
+            "basic_energy_only": true,
+            "reveal": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "sm12_en_228",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "choice",
+          "require_usable_option": true,
+          "effects": [
+            {
+              "type": "search_discard_pile",
+              "target": "DISCARD",
+              "amount": 1,
+              "minimum": 1,
+              "card_category": "TRAINER",
+              "trainer_category": "SUPPORTER",
+              "destination": "HAND",
+              "excluded_definition_ids": "sm12_en_189|sm12_en_228|sc_csm2cc_182_sr",
+              "exclude_resolution_hand_discard": true
+            },
+            {
+              "type": "repeat",
+              "count": 1,
+              "conditions": [
+                {
+                  "type": "HAND_SIZE",
+                  "target": "SELF",
+                  "value": 1,
+                  "comparison": ">="
+                },
+                {
+                  "type": "DECK_SIZE",
+                  "target": "SELF",
+                  "value": 1,
+                  "comparison": ">="
+                }
+              ],
+              "effects": [
+                {
+                  "type": "discard",
+                  "target": "HAND",
+                  "amount": 1,
+                  "minimum": 1
+                },
+                {
+                  "type": "search_discard_pile",
+                  "target": "DISCARD",
+                  "amount": 1,
+                  "minimum": 1,
+                  "card_category": "TRAINER",
+                  "trainer_category": "SUPPORTER",
+                  "destination": "HAND",
+                  "excluded_definition_ids": "sm12_en_189|sm12_en_228|sc_csm2cc_182_sr",
+                  "exclude_resolution_hand_discard": true
+                },
+                {
+                  "type": "draw",
+                  "target": "SELF",
+                  "amount": 3
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sm12_en_229",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "choice",
+          "require_usable_option": true,
+          "effects": [
+            {
+              "type": "search_deck",
+              "target": "DECK",
+              "amount": 1,
+              "minimum": 0,
+              "card_category": "TRAINER",
+              "trainer_category": "STADIUM",
+              "reveal": true
+            },
+            {
+              "type": "repeat",
+              "count": 1,
+              "conditions": [
+                {
+                  "type": "HAND_SIZE",
+                  "target": "SELF",
+                  "value": 2,
+                  "comparison": ">="
+                },
+                {
+                  "type": "DECK_SIZE",
+                  "target": "SELF",
+                  "value": 1,
+                  "comparison": ">="
+                }
+              ],
+              "effects": [
+                {
+                  "type": "discard",
+                  "target": "HAND",
+                  "amount": 2,
+                  "minimum": 2
+                },
+                {
+                  "type": "search_deck",
+                  "target": "DECK",
+                  "amount": 3,
+                  "minimum": 0,
+                  "card_kinds": "STADIUM|TOOL|SPECIAL_ENERGY",
+                  "one_each_card_kind": true,
+                  "reveal": true
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sm12_en_230",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "draw",
+          "amount": 4
+        },
+        {
+          "type": "shuffle_hand_keep_at_turn_end",
+          "amount": 2
+        }
+      ]
+    },
+    {
+      "id": "sm12_en_231",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "choice",
+          "require_usable_option": true,
+          "effects": [
+            {
+              "type": "switch",
+              "target": "SELECT_OWN_POKEMON"
+            },
+            {
+              "type": "repeat",
+              "count": 1,
+              "conditions": [
+                {
+                  "type": "HAND_SIZE",
+                  "target": "SELF",
+                  "value": 2,
+                  "comparison": ">="
+                },
+                {
+                  "type": "BENCH_COUNT",
+                  "target": "SELF",
+                  "value": 1,
+                  "comparison": ">="
+                },
+                {
+                  "type": "DAMAGE_COUNTER_COUNT",
+                  "target": "OWN_ACTIVE",
+                  "value": 1,
+                  "comparison": ">="
+                }
+              ],
+              "effects": [
+                {
+                  "type": "discard",
+                  "target": "HAND",
+                  "amount": 2,
+                  "minimum": 2
+                },
+                {
+                  "type": "select_pokemon",
+                  "target": "SELECT_OWN_POKEMON",
+                  "position": "ACTIVE",
+                  "bind": "outgoing",
+                  "effects": []
+                },
+                {
+                  "type": "switch",
+                  "target": "SELECT_OWN_POKEMON",
+                  "bind": "switched"
+                },
+                {
+                  "type": "with_pokemon",
+                  "ref": "outgoing",
+                  "effects": [
+                    {
+                      "type": "conditional",
+                      "conditions": [
+                        {
+                          "type": "BOUND_COUNT",
+                          "bind": "switched",
+                          "value": 1
+                        }
+                      ],
+                      "effects": [
+                        {
+                          "type": "heal",
+                          "target": "CHOSEN_POKEMON",
+                          "amount": 120
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sm12_en_232",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "discard_top_attach_dragon",
+          "target": "SELF"
+        }
+      ]
+    },
+    {
+      "id": "sm12_en_233",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "search_deck",
+          "target": "DECK",
+          "amount": 3,
+          "minimum": 0,
+          "card_category": "POKEMON",
+          "basic_pokemon_only": true,
+          "distinct_pokemon_types": true,
+          "destination": "BENCH"
+        }
+      ]
+    },
+    {
+      "id": "sm12_en_234",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "choice",
+          "require_usable_option": true,
+          "conditions": [
+            {
+              "type": "TURN_STATE",
+              "value": "GX_DECK_EVOLUTION_AVAILABLE"
+            }
+          ],
+          "effects": [
+            {
+              "type": "evolve_selected_from_deck",
+              "target": "SELECT_OWN_POKEMON",
+              "target_count": 1,
+              "minimum": 1,
+              "evolution_timing": "STRICT",
+              "evolution_family": "GX"
+            },
+            {
+              "type": "repeat",
+              "count": 1,
+              "conditions": [
+                {
+                  "type": "HAND_SIZE",
+                  "target": "SELF",
+                  "value": 2,
+                  "comparison": ">="
+                }
+              ],
+              "effects": [
+                {
+                  "type": "discard",
+                  "target": "HAND",
+                  "amount": 2,
+                  "minimum": 2
+                },
+                {
+                  "type": "evolve_selected_from_deck",
+                  "target": "SELECT_OWN_POKEMON",
+                  "target_count": 1,
+                  "minimum": 1,
+                  "evolution_timing": "STRICT",
+                  "evolution_family": "GX",
+                  "bind_pokemon": "red-blue-evolved"
+                },
+                {
+                  "type": "with_pokemon",
+                  "ref": "red-blue-evolved",
+                  "effects": [
+                    {
+                      "type": "attach_energy",
+                      "target": "CHOSEN_POKEMON",
+                      "source": "DECK",
+                      "amount": 2,
+                      "minimum": 0,
+                      "basic_energy_only": true,
+                      "target_scope": "OWN_FIELD"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sm12_en_235",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "discard",
+          "target": "HAND",
+          "amount": 1,
+          "minimum": 1,
+          "as_cost": true,
+          "count_mode": "ENERGY_CARDS",
+          "bind": "skater-energy"
+        },
+        {
+          "type": "draw",
+          "amount": 2
+        },
+        {
+          "type": "conditional",
+          "conditions": [
+            {
+              "type": "BOUND_COUNT",
+              "bind": "skater-energy",
+              "value": 1,
+              "comparison": ">="
+            }
+          ],
+          "effects": [
+            {
+              "type": "draw",
+              "amount": 2
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sm12_en_236",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "conditional",
+          "conditions": [
+            {
+              "type": "KNOCKED_OUT_LAST_TURN",
+              "target": "OWN_ACTIVE"
+            }
+          ],
+          "effects": [
+            {
+              "type": "search_deck",
+              "target": "DECK",
+              "amount": 1,
+              "minimum": 0,
+              "card_category": "POKEMON",
+              "reveal": true
+            },
+            {
+              "type": "search_deck",
+              "target": "DECK",
+              "amount": 1,
+              "minimum": 0,
+              "card_category": "TRAINER",
+              "reveal": true
+            },
+            {
+              "type": "search_deck",
+              "target": "DECK",
+              "amount": 1,
+              "minimum": 0,
+              "card_category": "ENERGY",
+              "basic_energy_only": true,
+              "reveal": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sm12_en_263",
+      "kind": "TRAINER",
+      "trainerCategory": "STADIUM",
+      "activation": {
+        "usage": "ONCE_PER_PLAYER_TURN",
+        "effects": [
+          {
+            "type": "discard",
+            "target": "HAND",
+            "amount": 1,
+            "minimum": 1,
+            "as_cost": true
+          },
+          {
+            "type": "search_deck",
+            "target": "DECK",
+            "amount": 2,
+            "minimum": 0,
+            "card_category": "ENERGY",
+            "basic_energy_only": true,
+            "energy_type": "FIRE",
+            "reveal": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "sm12_en_264",
+      "kind": "TRAINER",
+      "trainerCategory": "ITEM",
+      "effects": [
+        {
+          "type": "discard",
+          "target": "HAND",
+          "amount": 2,
+          "minimum": 2,
+          "as_cost": true
+        },
+        {
+          "type": "gust",
+          "target": "SELECT_OPPONENT_POKEMON",
+          "pokemon_families": "GX|EX_LEGACY"
+        }
+      ]
+    },
+    {
+      "id": "sm12_en_265",
+      "kind": "TRAINER",
+      "trainerCategory": "TOOL",
+      "effects": [
+        {
+          "type": "hit_points_modifier",
+          "target": "SELF",
+          "amount": -100,
+          "conditions": [
+            {
+              "type": "OR",
+              "conditions": [
+                {
+                  "type": "IS_GX",
+                  "target": "SELF"
+                },
+                {
+                  "type": "IS_LEGACY_EX",
+                  "target": "SELF"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "prize_card_modifier",
+          "target": "SELF",
+          "amount": -1,
+          "opponent_attack_damage_only": true,
+          "conditions": [
+            {
+              "type": "OR",
+              "conditions": [
+                {
+                  "type": "IS_GX",
+                  "target": "SELF"
+                },
+                {
+                  "type": "IS_LEGACY_EX",
+                  "target": "SELF"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sm12_en_266",
+      "kind": "TRAINER",
+      "trainerCategory": "ITEM",
+      "effects": [
+        {
+          "type": "search_discard_pile",
+          "target": "DISCARD",
+          "amount": 1,
+          "minimum": 1,
+          "card_category": "POKEMON",
+          "destination": "DECK_SHUFFLED"
+        },
+        {
+          "type": "search_discard_pile",
+          "target": "DISCARD",
+          "amount": 1,
+          "minimum": 1,
+          "card_category": "TRAINER",
+          "trainer_category": "TOOL",
+          "destination": "DECK_SHUFFLED"
+        }
+      ]
+    },
+    {
+      "id": "sm12_en_267",
+      "kind": "TRAINER",
+      "trainerCategory": "ITEM",
+      "effect": {
+        "opcode": "PLAY_AS_POKEMON",
+        "amount": 0
+      },
+      "inPlayPokemon": {
+        "hitPoints": 30,
+        "retreatCost": 0,
+        "prizeCards": 0,
+        "pokemonType": "COLORLESS",
+        "pokemonName": "Lillie's Poké Doll",
+        "printedRules": "POKE_DOLL_ITEM",
+        "attacks": []
+      }
+    },
+    {
+      "id": "sm12_en_268",
+      "kind": "TRAINER",
+      "trainerCategory": "STADIUM",
+      "effects": [
+        {
+          "type": "attack_damage_modifier",
+          "target": "ALL_OWN_POKEMON",
+          "amount": 40,
+          "direction": "DEALT",
+          "opponent_active_only": true,
+          "conditions": [
+            {
+              "type": "NOT",
+              "conditions": [
+                {
+                  "type": "IS_FAMILY",
+                  "target": "SELF",
+                  "pokemon_family": "ULTRA_BEAST"
+                }
+              ]
+            },
+            {
+              "type": "ENERGY_COUNT",
+              "target": "SELF",
+              "energy_type": "FIGHTING",
+              "count_mode": "CARDS",
+              "card_kind": "BASIC",
+              "value": 1,
+              "comparison": ">="
+            },
+            {
+              "type": "PRIZE_COUNT",
+              "target": "SELF",
+              "compare_to": "OPPONENT",
+              "comparison": ">"
+            }
+          ]
+        },
+        {
+          "type": "attack_damage_modifier",
+          "target": "ALL_OWN_POKEMON",
+          "amount": 10,
+          "direction": "DEALT",
+          "opponent_active_only": true,
+          "conditions": [
+            {
+              "type": "NOT",
+              "conditions": [
+                {
+                  "type": "IS_FAMILY",
+                  "target": "SELF",
+                  "pokemon_family": "ULTRA_BEAST"
+                }
+              ]
+            },
+            {
+              "type": "ENERGY_COUNT",
+              "target": "SELF",
+              "energy_type": "FIGHTING",
+              "count_mode": "CARDS",
+              "card_kind": "BASIC",
+              "value": 1,
+              "comparison": ">="
+            },
+            {
+              "type": "NOT",
+              "conditions": [
+                {
+                  "type": "PRIZE_COUNT",
+                  "target": "SELF",
+                  "compare_to": "OPPONENT",
+                  "comparison": ">"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "attack_damage_modifier",
+          "target": "ALL_OPPONENT_POKEMON",
+          "amount": 40,
+          "direction": "DEALT",
+          "opponent_active_only": true,
+          "conditions": [
+            {
+              "type": "NOT",
+              "conditions": [
+                {
+                  "type": "IS_FAMILY",
+                  "target": "SELF",
+                  "pokemon_family": "ULTRA_BEAST"
+                }
+              ]
+            },
+            {
+              "type": "ENERGY_COUNT",
+              "target": "SELF",
+              "energy_type": "FIGHTING",
+              "count_mode": "CARDS",
+              "card_kind": "BASIC",
+              "value": 1,
+              "comparison": ">="
+            },
+            {
+              "type": "PRIZE_COUNT",
+              "target": "SELF",
+              "compare_to": "OPPONENT",
+              "comparison": ">"
+            }
+          ]
+        },
+        {
+          "type": "attack_damage_modifier",
+          "target": "ALL_OPPONENT_POKEMON",
+          "amount": 10,
+          "direction": "DEALT",
+          "opponent_active_only": true,
+          "conditions": [
+            {
+              "type": "NOT",
+              "conditions": [
+                {
+                  "type": "IS_FAMILY",
+                  "target": "SELF",
+                  "pokemon_family": "ULTRA_BEAST"
+                }
+              ]
+            },
+            {
+              "type": "ENERGY_COUNT",
+              "target": "SELF",
+              "energy_type": "FIGHTING",
+              "count_mode": "CARDS",
+              "card_kind": "BASIC",
+              "value": 1,
+              "comparison": ">="
+            },
+            {
+              "type": "NOT",
+              "conditions": [
+                {
+                  "type": "PRIZE_COUNT",
+                  "target": "SELF",
+                  "compare_to": "OPPONENT",
+                  "comparison": ">"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sm12_en_269",
+      "kind": "TRAINER",
+      "trainerCategory": "STADIUM",
+      "effects": [
+        {
+          "type": "suppress_abilities",
+          "target": "SELF",
+          "scope": "ALL_IN_PLAY",
+          "pokemon_families": "GX|EX_LEGACY"
+        }
+      ]
+    },
+    {
+      "id": "sm12_en_270",
+      "kind": "TRAINER",
+      "trainerCategory": "ITEM",
+      "effects": [
+        {
+          "type": "search_deck",
+          "target": "DECK",
+          "amount": 2,
+          "minimum": 0,
+          "definition_ids": "me5-5c_en_025|sc_csm2_5c_079_sr|sc_csm2ac_185_sr|sc_csm2bc_179_sr|sc_csm2bc_186_sr|sc_csm2cc_182_sr|sm10_en_001|sm10_en_020|sm10_en_061|sm10_en_082|sm10_en_107|sm10_en_120|sm10_en_130|sm10_en_191|sm10_en_192|sm10_en_194|sm10_en_196|sm10_en_197|sm10_en_198|sm10_en_199|sm10_en_200|sm10_en_201|sm10_en_203|sm10_en_204|sm10_en_205|sm10_en_215|sm10_en_217|sm10_en_220|sm10_en_221|sm10_en_222|sm10_en_224|sm10_en_225|sm11-5_en_044|sm11-5_en_066|sm11-5_en_069|sm11_en_001|sm11_en_035|sm11_en_054|sm11_en_071|sm11_en_072|sm11_en_125|sm11_en_126|sm11_en_146|sm11_en_214|sm11_en_215|sm11_en_217|sm11_en_218|sm11_en_220|sm11_en_221|sm11_en_222|sm11_en_225|sm11_en_226|sm11_en_228|sm11_en_237|sm11_en_239|sm11_en_241|sm11_en_242|sm11_en_245|sm11_en_247|sm12_en_001|sm12_en_022|sm12_en_038|sm12_en_075|sm12_en_143|sm12_en_156|sm12_en_157|sm12_en_158|sm12_en_165|sm12_en_186|sm12_en_189|sm12_en_193|sm12_en_198|sm12_en_199|sm12_en_202|sm12_en_210|sm12_en_212|sm12_en_214|sm12_en_215|sm12_en_216|sm12_en_220|sm12_en_221|sm12_en_222|sm12_en_223|sm12_en_224|sm12_en_225|sm12_en_226|sm12_en_228|sm12_en_229|sm12_en_231|sm12_en_234|sm12_en_249|sm12_en_251|sm12_en_253|sm12_en_254|sm12_en_258|sm12_en_259|sm12_en_260|sm12_en_261|sm9_en_001|sm9_en_033|sm9_en_053|sm9_en_113|sm9_en_120|sm9_en_159|sm9_en_160|sm9_en_161|sm9_en_162|sm9_en_164|sm9_en_165|sm9_en_169|sm9_en_170|sm9_en_171|sm9_en_182|sm9_en_183|sm9_en_184|sm9_en_186|sm9_en_190|sm9_en_191|smalt_en_170|smbsp_en_166|smbsp_en_167|smbsp_en_168|smbsp_en_169|smbsp_en_191|smbsp_en_192|smbsp_en_193|smbsp_en_201|smbsp_en_210|smbsp_en_217|smbsp_en_229|smbsp_en_230|smbsp_en_240|smbsp_en_241|smbsp_en_247|smbsp_en_248",
+          "reveal": true
+        }
+      ]
+    },
+    {
+      "id": "sm1_en_146",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "shuffle_hand",
+          "target": "SELF"
+        },
+        {
+          "type": "shuffle_hand",
+          "target": "OPPONENT_ACTIVE"
+        },
+        {
+          "type": "coin_flip",
+          "flips": 1,
+          "heads": [
+            {
+              "type": "draw",
+              "target": "SELF",
+              "amount": 6
+            }
+          ],
+          "tails": [
+            {
+              "type": "draw",
+              "target": "SELF",
+              "amount": 3
+            }
+          ]
+        },
+        {
+          "type": "coin_flip",
+          "flips": 1,
+          "heads": [
+            {
+              "type": "draw",
+              "target": "OPPONENT_ACTIVE",
+              "amount": 6
+            }
+          ],
+          "tails": [
+            {
+              "type": "draw",
+              "target": "OPPONENT_ACTIVE",
+              "amount": 3
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sm1_en_149",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "reveal_hand",
+          "target": "OPPONENT_ACTIVE"
+        },
+        {
+          "type": "opponent_hand_to_bottom",
+          "target": "OPPONENT_ACTIVE",
+          "amount": 2,
+          "minimum": 2,
+          "card_category": "ENERGY",
+          "destination": "DISCARD"
+        }
+      ]
+    },
+    {
+      "id": "sm1_en_159",
+      "kind": "TRAINER",
+      "trainerCategory": "ITEM",
+      "effects": [
+        {
+          "type": "reset_prizes",
+          "target": "SELF",
+          "destination": "DECK_SHUFFLED"
+        }
+      ]
+    },
+    {
+      "id": "sm2_en_143",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "shuffle_hand",
+          "target": "SELF"
+        },
+        {
+          "type": "conditional",
+          "conditions": [
+            {
+              "type": "OWN_USED_LIMIT_GROUP",
+              "target": "SELF",
+              "group": "gx-attack"
+            }
+          ],
+          "effects": [
+            {
+              "type": "draw",
+              "target": "SELF",
+              "amount": 7
+            }
+          ]
+        },
+        {
+          "type": "conditional",
+          "conditions": [
+            {
+              "type": "NOT",
+              "conditions": [
+                {
+                  "type": "OWN_USED_LIMIT_GROUP",
+                  "target": "SELF",
+                  "group": "gx-attack"
+                }
+              ]
+            }
+          ],
+          "effects": [
+            {
+              "type": "draw",
+              "target": "SELF",
+              "amount": 4
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sm2_en_145",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "search_deck",
+          "target": "DECK",
+          "amount": 2,
+          "minimum": 2,
+          "destination": "DECK_TOP_AFTER_SHUFFLE",
+          "reveal": false,
+          "ordered": true
+        }
+      ]
+    },
+    {
+      "id": "sm2_en_161",
+      "kind": "TRAINER",
+      "trainerCategory": "ITEM",
+      "effects": [
+        {
+          "type": "attach_energy",
+          "target": "SELECT_OWN_POKEMON",
+          "source": "DISCARD",
+          "amount": 1,
+          "minimum": 1,
+          "basic_energy_only": true,
+          "energy_type": "WATER",
+          "target_scope": "OWN_BENCH",
+          "target_pokemon_type": "WATER",
+          "distribution": "SAME_TARGET"
+        }
+      ]
+    },
+    {
+      "id": "sm2_en_163",
+      "kind": "TRAINER",
+      "trainerCategory": "ITEM",
+      "effects": [
+        {
+          "type": "discard_field_tools_and_stadium",
+          "target": "SELF"
+        }
+      ]
+    },
+    {
+      "id": "sm3-5_en_073",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "conditional",
+          "conditions": [
+            {
+              "type": "DECK_SIZE",
+              "target": "SELF",
+              "value": 1,
+              "comparison": ">="
+            }
+          ],
+          "effects": [
+            {
+              "type": "draw",
+              "target": "SELF",
+              "amount": 2
+            },
+            {
+              "type": "heal",
+              "target": "OWN_ACTIVE",
+              "amount": 20
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sm3_en_142",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "select_pokemon",
+          "target": "SELECT_OWN_POKEMON",
+          "damage_counters_min": 1,
+          "effects": [
+            {
+              "type": "return_to_hand",
+              "target": "CHOSEN_POKEMON"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sm3_en_144",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "attach_energy",
+          "target": "SELECT_OWN_POKEMON",
+          "source": "DECK",
+          "amount": 4,
+          "minimum": 0,
+          "basic_energy_only": true,
+          "energy_type": "FIRE",
+          "target_scope": "OWN_FIELD",
+          "distribution": "SAME_TARGET"
+        }
+      ],
+      "endsTurn": true
+    },
+    {
+      "id": "sm3_en_145",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "discard",
+          "target": "HAND",
+          "amount": 2,
+          "minimum": 2,
+          "as_cost": true
+        },
+        {
+          "amount": 1,
+          "minimum": 1,
+          "target": "ALL_OPPONENT_POKEMON",
+          "type": "discard_energy",
+          "count_mode": "UNITS"
+        }
+      ]
+    },
+    {
+      "id": "sm3_en_146",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "discard",
+          "target": "HAND",
+          "amount": 2,
+          "minimum": 2,
+          "as_cost": true
+        },
+        {
+          "type": "draw",
+          "target": "SELF",
+          "amount": 4
+        }
+      ]
+    },
+    {
+      "id": "sm3_en_147",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "shuffle_hand",
+          "target": "SELF",
+          "bind": "own"
+        },
+        {
+          "type": "shuffle_hand",
+          "target": "OPPONENT_ACTIVE",
+          "bind": "opponent"
+        },
+        {
+          "type": "draw",
+          "target": "SELF",
+          "amount": 1,
+          "count_bind": "own"
+        },
+        {
+          "type": "draw",
+          "target": "OPPONENT_ACTIVE",
+          "amount": 1,
+          "count_bind": "opponent"
+        }
+      ]
+    },
+    {
+      "id": "sm3_en_161",
+      "kind": "TRAINER",
+      "trainerCategory": "TOOL",
+      "effects": [
+        {
+          "type": "hit_points_modifier",
+          "target": "SELF",
+          "amount": 40,
+          "conditions": [
+            {
+              "type": "IS_STAGE",
+              "target": "SELF",
+              "stage": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sm3_en_163",
+      "kind": "TRAINER",
+      "trainerCategory": "ITEM",
+      "effects": [
+        {
+          "type": "force_switch",
+          "target": "SELECT_OPPONENT_POKEMON"
+        },
+        {
+          "type": "switch",
+          "target": "SELECT_OWN_POKEMON"
+        }
+      ]
+    },
+    {
+      "id": "sm3_en_164",
+      "kind": "TRAINER",
+      "trainerCategory": "ITEM",
+      "effects": [
+        {
+          "amount": 1,
+          "destination_scope": "OWN_ACTIVE",
+          "minimum": 1,
+          "target": "OWN_BENCH",
+          "type": "move_energy",
+          "count_mode": "UNITS"
+        }
+      ]
+    },
+    {
+      "id": "sm3_en_165",
+      "kind": "TRAINER",
+      "trainerCategory": "ITEM",
+      "effects": [
+        {
+          "type": "choice",
+          "require_usable_option": true,
+          "effects": [
+            {
+              "type": "search_discard_pile",
+              "target": "DISCARD",
+              "amount": 1,
+              "minimum": 1,
+              "card_category": "POKEMON",
+              "destination": "HAND"
+            },
+            {
+              "type": "search_discard_pile",
+              "target": "DISCARD",
+              "amount": 3,
+              "minimum": 3,
+              "card_category": "POKEMON",
+              "destination": "DECK_SHUFFLED"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sm4_en_109",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "exchange_prize_with_source",
+          "target": "SELF",
+          "prize_filter": "ANY"
+        }
+      ]
+    },
+    {
+      "id": "sm4_en_110",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "search_discard_pile",
+          "target": "DISCARD",
+          "amount": 2,
+          "minimum": 2,
+          "card_kinds": "SUPPORTER|STADIUM",
+          "destination": "HAND"
+        }
+      ]
+    },
+    {
+      "id": "sm4_en_111",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "search_deck",
+          "target": "DECK",
+          "amount": 2,
+          "minimum": 0,
+          "card_category": "POKEMON",
+          "pokemon_families": "GX",
+          "reveal": true
+        }
+      ]
+    },
+    {
+      "id": "sm4_en_120",
+      "kind": "TRAINER",
+      "trainerCategory": "ITEM",
+      "effects": [
+        {
+          "type": "conditional",
+          "conditions": [
+            {
+              "type": "PRIZE_COUNT",
+              "target": "SELF",
+              "compare_to": "OPPONENT",
+              "comparison": ">"
+            }
+          ],
+          "effects": [
+            {
+              "type": "gust",
+              "target": "SELECT_OPPONENT_POKEMON"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sm4_en_121",
+      "kind": "TRAINER",
+      "trainerCategory": "TOOL",
+      "automaticEffects": [
+        {
+          "id": "wishful-baton",
+          "nameZh": "wishful-baton",
+          "eventPolicy": {
+            "trigger": "ON_KNOCKOUT",
+            "watch": "SELF",
+            "cause": "OPPONENT_ATTACK_DAMAGE",
+            "activeOnly": true,
+            "optional": false,
+            "usage": "NONE"
+          },
+          "triggers": [
+            {
+              "trigger": "ON_KNOCKOUT",
+              "conditions": [],
+              "effects": [
+                {
+                  "type": "move_energy",
+                  "target": "SELF",
+                  "amount": 3,
+                  "minimum": 1,
+                  "card_kind": "BASIC",
+                  "destination_scope": "OWN_BENCH"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sm5_en_149",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "heal",
+          "target": "SELECT_OWN_POKEMON",
+          "amount": 80,
+          "energy_type": "GRASS"
+        }
+      ]
+    },
+    {
+      "id": "sm5_en_150",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "heal",
+          "target": "ALL_OWN_POKEMON",
+          "amount": 50,
+          "energy_type": "WATER"
+        }
+      ]
+    },
+    {
+      "id": "sm5_en_152",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "draw_bottom",
+          "target": "SELF",
+          "amount": 3
+        }
+      ]
+    },
+    {
+      "id": "sm5_en_153",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "search_discard_pile",
+          "target": "DISCARD",
+          "amount": 2,
+          "minimum": 2,
+          "card_kinds": "SUPPORTER|STADIUM",
+          "destination": "HAND"
+        }
+      ]
+    },
+    {
+      "id": "sm5_en_155",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "search_deck",
+          "target": "DECK",
+          "minimum": 0,
+          "amount": 2,
+          "card_category": "POKEMON",
+          "basic_pokemon_only": true,
+          "reveal": true
+        }
+      ]
+    },
+    {
+      "id": "sm5_en_156",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "search_deck",
+          "target": "DECK",
+          "amount": 1,
+          "minimum": 0,
+          "card_category": "TRAINER",
+          "trainer_category": "ITEM",
+          "reveal": true
+        },
+        {
+          "type": "search_deck",
+          "target": "DECK",
+          "amount": 1,
+          "minimum": 0,
+          "card_category": "ENERGY",
+          "basic_energy_only": true,
+          "energy_type": "LIGHTNING",
+          "reveal": true
+        }
+      ]
+    },
+    {
+      "id": "sm5_en_167",
+      "kind": "TRAINER",
+      "trainerCategory": "TOOL",
+      "effects": [
+        {
+          "type": "retreat_cost_modifier",
+          "target": "SELF",
+          "amount": -1
+        },
+        {
+          "type": "retreat_while_asleep_or_paralyzed",
+          "target": "SELF"
+        }
+      ]
+    },
+    {
+      "id": "sm5_en_168",
+      "kind": "TRAINER",
+      "trainerCategory": "ITEM",
+      "effects": [
+        {
+          "type": "inspect_top_deck",
+          "target": "DECK",
+          "amount": 1,
+          "minimum": 1,
+          "top_count": 1,
+          "selection_action": "VIEW_ONLY"
+        }
+      ],
+      "pairedPlay": {
+        "count": 4,
+        "definitionIds": [
+          "sm5_en_129",
+          "sm5_en_168"
+        ],
+        "effects": [
+          {
+            "type": "take_prize_cards",
+            "target": "SELF",
+            "amount": 1,
+            "bind": "clover-prize"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sm5_en_169",
+      "kind": "TRAINER",
+      "trainerCategory": "ITEM",
+      "effects": [
+        {
+          "type": "reveal_hand",
+          "target": "OPPONENT_ACTIVE"
+        },
+        {
+          "type": "choice",
+          "optional": true,
+          "effects": [
+            {
+              "type": "repeat",
+              "count": 1,
+              "effects": [
+                {
+                  "type": "shuffle_hand",
+                  "target": "OPPONENT_ACTIVE",
+                  "bind": "red-card-hand"
+                },
+                {
+                  "type": "draw",
+                  "target": "OPPONENT_ACTIVE",
+                  "amount": 1,
+                  "count_bind": "red-card-hand"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sm6_en_128",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "conditional",
+          "conditions": [
+            {
+              "type": "STADIUM_IN_PLAY"
+            }
+          ],
+          "effects": [
+            {
+              "type": "discard_stadium"
+            },
+            {
+              "type": "turn_gx_permission",
+              "target": "SELF",
+              "pokemon_name": "Zygarde-GX"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sm6_en_129",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "discard",
+          "target": "HAND",
+          "amount": 2,
+          "minimum": 2,
+          "as_cost": true,
+          "card_category": "ENERGY",
+          "basic_energy_only": true,
+          "energy_type": "WATER"
+        },
+        {
+          "type": "search_deck",
+          "target": "DECK",
+          "amount": 2,
+          "minimum": 1
+        }
+      ]
+    },
+    {
+      "id": "sm6_en_130",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "conditional",
+          "conditions": [
+            {
+              "type": "KNOCKED_OUT_LAST_TURN",
+              "target": "OWN_ACTIVE",
+              "pokemon_type": "FAIRY"
+            }
+          ],
+          "effects": [
+            {
+              "type": "search_discard_pile",
+              "target": "DISCARD",
+              "amount": 2,
+              "minimum": 2,
+              "destination": "HAND"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sm6_en_131",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "discard",
+          "target": "HAND",
+          "amount": 2,
+          "minimum": 0,
+          "card_category": "POKEMON",
+          "pokemon_families": "ULTRA_BEAST",
+          "bind": "recon-discard"
+        },
+        {
+          "type": "draw",
+          "target": "SELF",
+          "amount": 3,
+          "count_bind": "recon-discard"
+        }
+      ]
+    },
+    {
+      "id": "sm6_en_141",
+      "kind": "TRAINER",
+      "trainerCategory": "ITEM",
+      "effects": [
+        {
+          "type": "conditional",
+          "conditions": [
+            {
+              "type": "OR",
+              "conditions": [
+                {
+                  "type": "PRIZE_COUNT",
+                  "target": "OPPONENT_ACTIVE",
+                  "value": 3,
+                  "comparison": "=="
+                },
+                {
+                  "type": "PRIZE_COUNT",
+                  "target": "OPPONENT_ACTIVE",
+                  "value": 4,
+                  "comparison": "=="
+                }
+              ]
+            }
+          ],
+          "effects": [
+            {
+              "type": "attach_energy",
+              "target": "SELECT_OWN_POKEMON",
+              "source": "DECK",
+              "amount": 2,
+              "minimum": 0,
+              "basic_energy_only": true,
+              "target_scope": "OWN_FIELD",
+              "target_pokemon_families": "ULTRA_BEAST",
+              "distribution": "SAME_TARGET"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sm6_en_142",
+      "kind": "TRAINER",
+      "trainerCategory": "ITEM",
+      "effects": [
+        {
+          "type": "move_energy",
+          "target": "ALL_OPPONENT_POKEMON",
+          "amount": 1,
+          "minimum": 1,
+          "card_kind": "SPECIAL",
+          "destination_scope": "OPPONENT_FIELD"
+        }
+      ]
+    },
+    {
+      "id": "sm6_en_144",
+      "kind": "TRAINER",
+      "trainerCategory": "TOOL",
+      "effects": [
+        {
+          "type": "attack_damage_modifier",
+          "target": "SELF",
+          "amount": -30,
+          "direction": "RECEIVED",
+          "conditions": [
+            {
+              "type": "IS_TYPE",
+              "target": "SELF",
+              "pokemon_type": "METAL"
+            }
+          ]
+        },
+        {
+          "type": "no_weakness",
+          "target": "SELF",
+          "conditions": [
+            {
+              "type": "IS_TYPE",
+              "target": "SELF",
+              "pokemon_type": "METAL"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sm6_en_145",
+      "kind": "TRAINER",
+      "trainerCategory": "ITEM",
+      "effects": [
+        {
+          "type": "discard",
+          "target": "HAND",
+          "amount": 1,
+          "minimum": 1,
+          "as_cost": true
+        },
+        {
+          "type": "search_deck",
+          "target": "DECK",
+          "amount": 1,
+          "minimum": 0,
+          "card_category": "POKEMON",
+          "pokemon_types": "PSYCHIC|DRAGON",
+          "reveal": true
+        }
+      ]
+    },
+    {
+      "id": "sm7-5_en_069",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "conditional",
+          "conditions": [
+            {
+              "type": "HAND_SIZE",
+              "target": "SELF",
+              "value": 0,
+              "comparison": "=="
+            }
+          ],
+          "effects": [
+            {
+              "type": "draw",
+              "target": "SELF",
+              "amount": 2,
+              "count_type": "POKEMON_COUNT",
+              "count_target": "ALL_OWN_POKEMON",
+              "pokemon_types": "FIRE"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sm7-5_en_070",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "conditional",
+          "conditions": [
+            {
+              "type": "KNOCKED_OUT_LAST_TURN",
+              "target": "OWN_ACTIVE"
+            }
+          ],
+          "effects": [
+            {
+              "type": "attach_energy",
+              "target": "SELECT_OWN_POKEMON",
+              "source": "HAND",
+              "amount": 2,
+              "minimum": 0,
+              "basic_energy_only": true,
+              "target_scope": "OWN_FIELD",
+              "target_pokemon_type": "DRAGON",
+              "distribution": "SAME_TARGET"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sm7-5_en_075",
+      "kind": "TRAINER",
+      "trainerCategory": "TOOL",
+      "automaticEffects": [
+        {
+          "id": "dragon-talon",
+          "nameZh": "dragon-talon",
+          "eventPolicy": {
+            "trigger": "ON_DAMAGE",
+            "watch": "SELF",
+            "from": "OPPONENT_ATTACK",
+            "activeOnly": true,
+            "lethalOnly": false,
+            "optional": false,
+            "usage": "NONE"
+          },
+          "triggers": [
+            {
+              "trigger": "ON_DAMAGE",
+              "conditions": [
+                {
+                  "type": "IS_TYPE",
+                  "target": "SELF",
+                  "pokemon_type": "DRAGON"
+                }
+              ],
+              "effects": [
+                {
+                  "type": "damage_counter",
+                  "target": "ATTACKING_POKEMON",
+                  "amount": 3
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sm7-5_en_076",
+      "kind": "TRAINER",
+      "trainerCategory": "ITEM",
+      "effects": [
+        {
+          "type": "discard",
+          "target": "HAND",
+          "amount": 2,
+          "minimum": 2,
+          "as_cost": true
+        },
+        {
+          "type": "search_deck",
+          "target": "DECK",
+          "amount": 4,
+          "minimum": 0,
+          "card_category": "ENERGY",
+          "basic_energy_only": true,
+          "energy_type": "FIRE",
+          "reveal": true
+        }
+      ]
+    },
+    {
+      "id": "sm7-5_en_077",
+      "kind": "TRAINER",
+      "trainerCategory": "ITEM",
+      "effects": [
+        {
+          "type": "select_pokemon",
+          "target": "SELECT_OWN_POKEMON",
+          "position": "ACTIVE",
+          "pokemon_types": "WATER",
+          "effects": [
+            {
+              "type": "switch",
+              "target": "SELECT_OWN_POKEMON",
+              "bind": "switched"
+            },
+            {
+              "type": "conditional",
+              "conditions": [
+                {
+                  "type": "BOUND_COUNT",
+                  "bind": "switched",
+                  "value": 1,
+                  "comparison": ">="
+                }
+              ],
+              "effects": [
+                {
+                  "type": "heal",
+                  "target": "CHOSEN_POKEMON",
+                  "amount": 30
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sm7_en_161",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "search_deck",
+          "target": "DECK",
+          "amount": 2,
+          "minimum": 0,
+          "card_category": "TRAINER",
+          "trainer_category": "ITEM",
+          "trainer_name_contains": "Ball",
+          "reveal": true
+        }
+      ]
+    },
+    {
+      "id": "sm7_en_162",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "discard",
+          "target": "HAND",
+          "amount": 1,
+          "minimum": 1,
+          "as_cost": true,
+          "destination": "DECK_SHUFFLED"
+        },
+        {
+          "type": "draw",
+          "target": "SELF",
+          "amount": 3
+        }
+      ]
+    },
+    {
+      "id": "sm7_en_164",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "search_deck",
+          "target": "DECK",
+          "amount": 2,
+          "minimum": 0,
+          "definition_ids": "sm5_en_058|sm5_en_062|sm5_en_077|sm5_en_089|sm5_en_120|sm5_en_136|sm6_en_031|sm6_en_074|sm6_en_096|sm6_en_110|sm6_en_117|sm7-5_en_007|sm7-5_en_061|sm7_en_097|sm7_en_107|sm7_en_108|sm8_en_019|sm8_en_144|sm8_en_154|sm8_en_178|sm8_en_180|sm8_en_182|sm8_en_191|sm9_en_010|sm9_en_051|sm9_en_134|sm9_en_158",
+          "reveal": true
+        }
+      ]
+    },
+    {
+      "id": "sm7_en_165",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "search_deck",
+          "target": "DECK",
+          "amount": 3,
+          "minimum": 1
+        }
+      ],
+      "endsTurn": true
+    },
+    {
+      "id": "sm7_en_166",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "choice",
+          "require_usable_option": true,
+          "effects": [
+            {
+              "type": "repeat",
+              "count": 1,
+              "effects": [
+                {
+                  "type": "shuffle_hand",
+                  "target": "SELF"
+                },
+                {
+                  "type": "draw",
+                  "target": "SELF",
+                  "amount": 5
+                }
+              ]
+            },
+            {
+              "type": "switch",
+              "target": "SELECT_OWN_POKEMON"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sm7_en_167",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "conditional",
+          "conditions": [
+            {
+              "type": "DECK_SIZE",
+              "target": "SELF",
+              "value": 1,
+              "comparison": ">="
+            }
+          ],
+          "effects": [
+            {
+              "type": "draw",
+              "target": "SELF",
+              "amount": 3
+            },
+            {
+              "type": "discard",
+              "target": "HAND",
+              "amount": 1,
+              "minimum": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sm7_en_168",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "search_deck",
+          "target": "DECK",
+          "amount": 2,
+          "minimum": 2,
+          "bottom_count": 4,
+          "reveal": false,
+          "remainder": "KEEP_ORDER"
+        },
+        {
+          "type": "reorder_top_deck",
+          "target": "DECK",
+          "amount": 2,
+          "minimum": 2,
+          "bottom_count": 2,
+          "destination": "DECK_BOTTOM"
+        }
+      ]
+    },
+    {
+      "id": "sm7_en_178",
+      "kind": "TRAINER",
+      "trainerCategory": "ITEM",
+      "effects": [
+        {
+          "type": "search_deck",
+          "target": "DECK",
+          "amount": 1,
+          "minimum": 1,
+          "top_count": 2,
+          "reveal": false,
+          "remainder": "DISCARD"
+        }
+      ]
+    },
+    {
+      "id": "sm7_en_179",
+      "kind": "TRAINER",
+      "trainerCategory": "TOOL",
+      "effects": [
+        {
+          "type": "attack_damage_modifier",
+          "target": "SELF",
+          "amount": 60,
+          "direction": "DEALT",
+          "opponent_active_only": true,
+          "conditions": [
+            {
+              "type": "HP_BELOW",
+              "target": "SELF",
+              "value": 31
+            },
+            {
+              "type": "DAMAGE_COUNTER_COUNT",
+              "target": "SELF",
+              "value": 1,
+              "comparison": ">="
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sm7_en_181",
+      "kind": "TRAINER",
+      "trainerCategory": "ITEM",
+      "effects": [
+        {
+          "type": "search_deck",
+          "target": "DECK",
+          "amount": 1,
+          "minimum": 0,
+          "top_count": 3,
+          "card_kinds": "POKEMON|ENERGY",
+          "reveal": true,
+          "remainder": "KEEP_ORDER",
+          "bind": "nav-taken"
+        },
+        {
+          "type": "conditional",
+          "conditions": [
+            {
+              "type": "BOUND_COUNT",
+              "bind": "nav-taken",
+              "value": 1,
+              "comparison": "<"
+            }
+          ],
+          "effects": [
+            {
+              "type": "reorder_top_deck",
+              "target": "DECK",
+              "amount": 3,
+              "minimum": 3,
+              "top_count": 3
+            }
+          ]
+        },
+        {
+          "type": "conditional",
+          "conditions": [
+            {
+              "type": "BOUND_COUNT",
+              "bind": "nav-taken",
+              "value": 1,
+              "comparison": "=="
+            }
+          ],
+          "effects": [
+            {
+              "type": "reorder_top_deck",
+              "target": "DECK",
+              "amount": 2,
+              "minimum": 2,
+              "top_count": 2
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sm7_en_182",
+      "kind": "TRAINER",
+      "trainerCategory": "ITEM",
+      "effects": [
+        {
+          "type": "swap_attached_energy_with_deck",
+          "target": "ALL_OWN_POKEMON"
+        }
+      ]
+    },
+    {
+      "id": "sm8_en_208",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "tool_or_stadium_to_lost_zone",
+          "target": "ALL_OPPONENT_POKEMON",
+          "include_special_energy": true
+        }
+      ]
+    },
+    {
+      "id": "sm8_en_210",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "conditional",
+          "conditions": [
+            {
+              "type": "DECK_SIZE",
+              "target": "SELF",
+              "value": 1,
+              "comparison": ">="
+            }
+          ],
+          "effects": [
+            {
+              "type": "draw",
+              "amount": 2
+            },
+            {
+              "type": "coin_flip",
+              "flips": 1,
+              "heads": [
+                {
+                  "type": "return_source_to_hand"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sm8_en_212",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "conditional",
+          "conditions": [
+            {
+              "type": "KNOCKED_OUT_LAST_TURN",
+              "target": "OWN_ACTIVE",
+              "pokemon_type": "PSYCHIC"
+            }
+          ],
+          "effects": [
+            {
+              "type": "reveal_hand",
+              "target": "OPPONENT_ACTIVE"
+            },
+            {
+              "type": "opponent_hand_to_deck",
+              "target": "OPPONENT_ACTIVE",
+              "amount": 2
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sm8_en_213",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "search_deck",
+          "target": "DECK",
+          "amount": 3,
+          "minimum": 0,
+          "card_category": "POKEMON",
+          "hp_max": 60,
+          "reveal": true
+        }
+      ]
+    },
+    {
+      "id": "sm8_en_214",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "draw",
+          "target": "SELF",
+          "amount": 1
+        },
+        {
+          "type": "draw",
+          "target": "SELF",
+          "amount": 2,
+          "count_type": "DISCARD_COUNT",
+          "count_target": "SELF",
+          "definition_ids": "sm8_en_193|sm8_en_214"
+        }
+      ]
+    },
+    {
+      "id": "sm8_en_229",
+      "kind": "TRAINER",
+      "trainerCategory": "TOOL",
+      "effects": [
+        {
+          "type": "passive_attack_guard",
+          "target": "SELF",
+          "mode": "REDUCE",
+          "amount": 30,
+          "attacker_filter": "GX",
+          "non_stacking_group": "choice-helmet"
+        },
+        {
+          "type": "passive_attack_guard",
+          "target": "SELF",
+          "mode": "REDUCE",
+          "amount": 30,
+          "attacker_filter": "EX_LEGACY",
+          "non_stacking_group": "choice-helmet"
+        }
+      ]
+    },
+    {
+      "id": "sm8_en_230",
+      "kind": "TRAINER",
+      "trainerCategory": "TOOL",
+      "effects": [
+        {
+          "type": "attack_cost_modifier",
+          "target": "SELF",
+          "amount": -1,
+          "conditions": [
+            {
+              "type": "PRIZE_COUNT",
+              "target": "SELF",
+              "compare_to": "OPPONENT",
+              "comparison": ">"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sm8_en_231",
+      "kind": "TRAINER",
+      "trainerCategory": "ITEM",
+      "effects": [
+        {
+          "type": "draw_until",
+          "target": "SELF",
+          "amount": 3
+        }
+      ],
+      "pairedPlay": {
+        "count": 2,
+        "definitionIds": [
+          "sm8_en_171",
+          "sm8_en_231"
+        ],
+        "effects": [
+          {
+            "type": "gust",
+            "target": "SELECT_OPPONENT_POKEMON"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sm8_en_233",
+      "kind": "TRAINER",
+      "trainerCategory": "ITEM",
+      "effects": [
+        {
+          "type": "discard",
+          "target": "HAND",
+          "amount": 2,
+          "minimum": 2,
+          "as_cost": true,
+          "destination": "LOST_ZONE"
+        },
+        {
+          "type": "draw",
+          "target": "SELF",
+          "amount": 1
+        }
+      ]
+    },
+    {
+      "id": "sm8_en_234",
+      "kind": "TRAINER",
+      "trainerCategory": "ITEM",
+      "effects": [
+        {
+          "type": "search_deck",
+          "target": "DECK",
+          "amount": 1,
+          "minimum": 0,
+          "card_kinds": "POKEMON|BASIC_ENERGY",
+          "basic_pokemon_only": true,
+          "pokemon_or_basic_energy_type": "GRASS",
+          "reveal": true
+        }
+      ]
+    },
+    {
+      "id": "sm8_en_235",
+      "kind": "TRAINER",
+      "trainerCategory": "TOOL",
+      "automaticEffects": [
+        {
+          "id": "spell-tag",
+          "nameZh": "spell-tag",
+          "eventPolicy": {
+            "trigger": "ON_KNOCKOUT",
+            "watch": "SELF",
+            "cause": "OPPONENT_ATTACK_DAMAGE",
+            "activeOnly": false,
+            "optional": false,
+            "usage": "NONE"
+          },
+          "triggers": [
+            {
+              "trigger": "ON_KNOCKOUT",
+              "conditions": [
+                {
+                  "type": "IS_TYPE",
+                  "target": "SELF",
+                  "pokemon_type": "PSYCHIC"
+                }
+              ],
+              "effects": [
+                {
+                  "type": "damage_counter",
+                  "target": "SELECT_OPPONENT_POKEMON",
+                  "amount": 4,
+                  "distribution": "EXACT",
+                  "target_scope": "OPPONENT_FIELD",
+                  "min_targets": 1,
+                  "max_targets": 4
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sm8_en_236",
+      "kind": "TRAINER",
+      "trainerCategory": "ITEM",
+      "effects": [
+        {
+          "type": "conditional",
+          "conditions": [
+            {
+              "type": "TURN_STATE",
+              "value": "SECOND_PLAYER_FIRST_TURN"
+            }
+          ],
+          "effects": [
+            {
+              "amount": 1,
+              "minimum": 1,
+              "target": "ALL_OPPONENT_POKEMON",
+              "type": "discard_energy",
+              "count_mode": "UNITS"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sm9_en_172",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "search_discard_pile",
+          "target": "DISCARD",
+          "amount": 6,
+          "minimum": 6,
+          "card_kinds": "POKEMON|BASIC_ENERGY",
+          "destination": "DECK_SHUFFLED"
+        }
+      ]
+    },
+    {
+      "id": "sm9_en_173",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "conditional",
+          "conditions": [
+            {
+              "type": "IS_STAGE",
+              "target": "OPPONENT_ACTIVE",
+              "stage": 2
+            }
+          ],
+          "effects": [
+            {
+              "type": "search_deck",
+              "target": "DECK",
+              "amount": 2,
+              "minimum": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sm9_en_174",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "conditional",
+          "conditions": [
+            {
+              "type": "HAND_SIZE",
+              "target": "SELF",
+              "value": 4,
+              "comparison": "<="
+            }
+          ],
+          "effects": [
+            {
+              "type": "draw",
+              "target": "SELF",
+              "amount": 1,
+              "count_type": "BENCH_COUNT",
+              "count_target": "OPPONENT_ACTIVE",
+              "count_offset": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sm9_en_175",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "conditional",
+          "conditions": [
+            {
+              "type": "IS_STAGE",
+              "target": "OPPONENT_ACTIVE",
+              "stage": 1
+            }
+          ],
+          "effects": [
+            {
+              "type": "draw",
+              "target": "SELF",
+              "amount": 4
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sm9_en_176",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "inspect_top_deck",
+          "target": "DECK",
+          "amount": 1,
+          "minimum": 1,
+          "top_count": 1,
+          "selection_action": "VIEW_ONLY"
+        },
+        {
+          "type": "choice",
+          "effects": [
+            {
+              "type": "repeat",
+              "count": 1,
+              "effects": [
+                {
+                  "type": "discard_hand",
+                  "target": "SELF"
+                },
+                {
+                  "type": "draw",
+                  "target": "SELF",
+                  "amount": 5
+                }
+              ]
+            },
+            {
+              "type": "repeat",
+              "count": 1,
+              "effects": [
+                {
+                  "type": "discard_hand",
+                  "target": "SELF"
+                },
+                {
+                  "type": "draw_bottom",
+                  "target": "SELF",
+                  "amount": 5
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sm9_en_177",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "conditional",
+          "conditions": [
+            {
+              "type": "TURN_STATE",
+              "value": "SECOND_PLAYER_FIRST_TURN"
+            }
+          ],
+          "effects": [
+            {
+              "type": "search_deck",
+              "target": "DECK",
+              "amount": 5,
+              "minimum": 0,
+              "card_category": "POKEMON",
+              "pokemon_types": "METAL",
+              "reveal": true
+            }
+          ]
+        },
+        {
+          "type": "conditional",
+          "conditions": [
+            {
+              "type": "NOT",
+              "conditions": [
+                {
+                  "type": "TURN_STATE",
+                  "value": "SECOND_PLAYER_FIRST_TURN"
+                }
+              ]
+            }
+          ],
+          "effects": [
+            {
+              "type": "search_deck",
+              "target": "DECK",
+              "amount": 1,
+              "minimum": 0,
+              "card_category": "POKEMON",
+              "pokemon_types": "METAL",
+              "reveal": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sm9_en_178",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "discard",
+          "target": "HAND",
+          "amount": 3,
+          "minimum": 3,
+          "as_cost": true,
+          "card_category": "TRAINER",
+          "required_definition_groups": "sc_csm1_5c_071_sr|sm9_en_137;sc_csm1_5c_072_sr|sm9_en_141;sc_csm1_5c_073_sr|sm9_en_151"
+        },
+        {
+          "type": "attach_energy",
+          "target": "SELECT_OWN_POKEMON",
+          "source": "DECK",
+          "amount": 12,
+          "minimum": 0,
+          "top_count": 12,
+          "target_scope": "OWN_FIELD",
+          "distribution": "ANY",
+          "remainder": "DECK_SHUFFLED"
+        }
+      ]
+    },
+    {
+      "id": "sm9_en_179",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "select_pokemon",
+          "target": "SELECT_OWN_POKEMON",
+          "effects": [
+            {
+              "type": "replace_basic_from_discard",
+              "target": "CHOSEN_POKEMON",
+              "amount": 1,
+              "minimum": 1,
+              "card_category": "POKEMON",
+              "basic_pokemon_only": true,
+              "pokemon_types": "DARKNESS",
+              "preserve_state": "ALL",
+              "return_old_card": "DISCARD",
+              "replace_evolution_stack": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sm9_en_180",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "conditional",
+          "conditions": [
+            {
+              "type": "IS_BASIC",
+              "target": "OPPONENT_ACTIVE"
+            }
+          ],
+          "effects": [
+            {
+              "amount": 1,
+              "destination": "DECK_TOP",
+              "minimum": 1,
+              "target": "OPPONENT_ACTIVE",
+              "type": "return_energy",
+              "count_mode": "UNITS"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sm9_en_181",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "reveal_hand",
+          "target": "OPPONENT_ACTIVE"
+        },
+        {
+          "type": "use_opponent_hand_supporter",
+          "target": "OPPONENT_ACTIVE",
+          "optional": true
+        }
+      ]
+    },
+    {
+      "id": "sm9_en_192",
+      "kind": "TRAINER",
+      "trainerCategory": "ITEM",
+      "effects": [
+        {
+          "type": "discard",
+          "target": "HAND",
+          "amount": 1,
+          "minimum": 1,
+          "as_cost": true,
+          "requires_effect": true,
+          "card_category": "POKEMON",
+          "pokemon_types": "DARKNESS"
+        },
+        {
+          "type": "choice",
+          "require_usable_option": true,
+          "effects": [
+            {
+              "type": "discard_tool",
+              "target": "ALL_OPPONENT_POKEMON",
+              "amount": 1,
+              "minimum": 1
+            },
+            {
+              "type": "discard_energy",
+              "target": "ALL_OPPONENT_POKEMON",
+              "amount": 1,
+              "minimum": 1,
+              "card_kind": "SPECIAL"
+            },
+            {
+              "type": "discard_stadium",
+              "target": "SELF"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sm9_en_193",
+      "kind": "TRAINER",
+      "trainerCategory": "ITEM",
+      "effects": [
+        {
+          "type": "coin_flip",
+          "flips": 2,
+          "effects": [
+            {
+              "type": "repeat_per_heads",
+              "effects": [
+                {
+                  "type": "search_discard_pile",
+                  "target": "DISCARD",
+                  "amount": 1,
+                  "minimum": 1,
+                  "card_category": "TRAINER",
+                  "definition_ids": "sm8_en_172|smalt_en_137",
+                  "destination": "DECK_SHUFFLED"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sm9_en_194",
+      "kind": "TRAINER",
+      "trainerCategory": "ITEM",
+      "effects": [
+        {
+          "type": "choice",
+          "require_usable_option": true,
+          "effects": [
+            {
+              "type": "draw",
+              "target": "SELF",
+              "amount": 1
+            },
+            {
+              "type": "search_discard_pile",
+              "target": "DISCARD",
+              "amount": 1,
+              "minimum": 1,
+              "card_category": "TRAINER",
+              "definition_ids": "me3_en_076|sd100_cn_398|sm6_en_108|sm8_en_209|sv10_en_167|sv10_en_222|sv1_en_176|sv4-5_en_228|swsh12a_en_025|swsh8_en_235|xy8_en_143",
+              "destination": "HAND"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sm9_en_195",
+      "kind": "TRAINER",
+      "trainerCategory": "TOOL",
+      "effects": [
+        {
+          "type": "attack_damage_modifier",
+          "target": "SELF",
+          "amount": -30,
+          "direction": "RECEIVED",
+          "opponent_only": true,
+          "conditions": [
+            {
+              "type": "IS_TYPE",
+              "target": "SELF",
+              "pokemon_type": "METAL"
+            }
+          ]
+        },
+        {
+          "type": "prevent_opponent_attack_ability_counters",
+          "target": "SELF",
+          "conditions": [
+            {
+              "type": "IS_TYPE",
+              "target": "SELF",
+              "pokemon_type": "METAL"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sm9_en_196",
+      "kind": "TRAINER",
+      "trainerCategory": "ITEM",
+      "effects": [
+        {
+          "type": "discard",
+          "target": "HAND",
+          "amount": 1,
+          "minimum": 1,
+          "card_category": "POKEMON",
+          "destination": "DECK_UNSHUFFLED",
+          "reveal": true,
+          "bind": "returned-pokemon"
+        },
+        {
+          "type": "conditional",
+          "conditions": [
+            {
+              "type": "BOUND_COUNT",
+              "bind": "returned-pokemon",
+              "value": 1,
+              "comparison": ">="
+            }
+          ],
+          "effects": [
+            {
+              "type": "search_deck",
+              "target": "DECK",
+              "amount": 1,
+              "minimum": 0,
+              "card_category": "POKEMON",
+              "reveal": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "swsh10a_en_024",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "draw",
+          "target": "SELF",
+          "amount": 3,
+          "bind": "allister-draw"
+        },
+        {
+          "type": "conditional",
+          "conditions": [
+            {
+              "type": "BOUND_COUNT",
+              "bind": "allister-draw",
+              "value": 1,
+              "comparison": ">="
+            }
+          ],
+          "effects": [
+            {
+              "type": "discard",
+              "target": "HAND",
+              "amount": 3,
+              "minimum": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "swsh10a_en_025",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "attach_energy",
+          "target": "SELECT_OWN_POKEMON",
+          "source": "DECK",
+          "amount": 5,
+          "minimum": 0,
+          "top_count": 5,
+          "remainder": "DISCARD",
+          "target_scope": "OWN_BENCH",
+          "target_pokemon_type": "FIGHTING",
+          "distribution": "ANY"
+        }
+      ]
+    },
+    {
+      "id": "swsh11a_en_028",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "coin_flip",
+          "flips": 2,
+          "effects": [
+            {
+              "type": "repeat_per_heads",
+              "effects": [
+                {
+                  "type": "search_deck",
+                  "target": "DECK",
+                  "amount": 1,
+                  "minimum": 1
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "swsh1_en_200",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "shuffle_both_hands_bottom_draw_prizes",
+          "target": "SELF",
+          "own_draw": 5,
+          "opponent_draw": 4
+        }
+      ]
+    },
+    {
+      "id": "swsh1_en_202",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "amount": 1,
+          "minimum": 1,
+          "target": "ALL_OPPONENT_POKEMON",
+          "type": "return_energy",
+          "count_mode": "UNITS"
+        }
+      ]
+    },
+    {
+      "id": "swsh1_en_208",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "shuffle_both_hands_bottom_draw_prizes",
+          "target": "SELF",
+          "own_draw": 5,
+          "opponent_draw": 4
+        }
+      ]
+    },
+    {
+      "id": "swsh1_en_210",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "amount": 1,
+          "minimum": 1,
+          "target": "ALL_OPPONENT_POKEMON",
+          "type": "return_energy",
+          "count_mode": "UNITS"
+        }
+      ]
+    },
+    {
+      "id": "swsh1_en_214",
+      "kind": "TRAINER",
+      "trainerCategory": "ITEM",
+      "effects": [
+        {
+          "type": "attach_energy",
+          "target": "SELECT_OWN_POKEMON",
+          "source": "DISCARD",
+          "amount": 1,
+          "minimum": 1,
+          "basic_energy_only": true,
+          "energy_type": "METAL",
+          "target_scope": "OWN_BENCH",
+          "target_pokemon_type": "METAL",
+          "distribution": "SAME_TARGET"
+        }
+      ]
+    },
+    {
+      "id": "swsh1_en_215",
+      "kind": "TRAINER",
+      "trainerCategory": "ITEM",
+      "effects": [
+        {
+          "type": "choice",
+          "require_usable_option": true,
+          "effects": [
+            {
+              "type": "search_discard_pile",
+              "target": "DISCARD",
+              "amount": 2,
+              "minimum": 0,
+              "destination": "DECK_SHUFFLED",
+              "card_category": "POKEMON"
+            },
+            {
+              "type": "search_discard_pile",
+              "target": "DISCARD",
+              "amount": 2,
+              "minimum": 0,
+              "destination": "DECK_SHUFFLED",
+              "card_category": "ENERGY",
+              "basic_energy_only": true
+            },
+            {
+              "type": "repeat",
+              "count": 1,
+              "effects": [
+                {
+                  "type": "search_discard_pile",
+                  "target": "DISCARD",
+                  "amount": 2,
+                  "minimum": 0,
+                  "destination": "DECK_SHUFFLED",
+                  "card_category": "POKEMON"
+                },
+                {
+                  "type": "search_discard_pile",
+                  "target": "DISCARD",
+                  "amount": 2,
+                  "minimum": 0,
+                  "destination": "DECK_SHUFFLED",
+                  "card_category": "ENERGY",
+                  "basic_energy_only": true
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "swsh1_en_216",
+      "kind": "TRAINER",
+      "trainerCategory": "ITEM",
+      "effects": [
+        {
+          "type": "discard",
+          "target": "HAND",
+          "amount": 1,
+          "minimum": 1,
+          "as_cost": true
+        },
+        {
+          "type": "search_deck",
+          "target": "DECK",
+          "amount": 1,
+          "minimum": 0,
+          "card_category": "POKEMON",
+          "basic_pokemon_only": true,
+          "reveal": true
+        }
+      ]
+    },
+    {
+      "id": "swsh2_en_191",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "discard",
+          "target": "HAND",
+          "amount": 2,
+          "minimum": 2,
+          "as_cost": true
+        },
+        {
+          "type": "reveal_hand",
+          "target": "OPPONENT_ACTIVE"
+        },
+        {
+          "type": "opponent_hand_to_bottom",
+          "target": "OPPONENT_ACTIVE",
+          "amount": 1,
+          "card_category": "TRAINER"
+        }
+      ]
+    },
+    {
+      "id": "swsh2_en_192",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "choice",
+          "effects": [
+            {
+              "type": "search_deck",
+              "target": "DECK",
+              "amount": 2,
+              "minimum": 0,
+              "card_category": "POKEMON",
+              "basic_pokemon_only": true,
+              "reveal": true
+            },
+            {
+              "type": "search_deck",
+              "target": "DECK",
+              "amount": 2,
+              "minimum": 0,
+              "card_category": "ENERGY",
+              "basic_energy_only": true,
+              "reveal": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "swsh2_en_202",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "discard",
+          "target": "HAND",
+          "amount": 2,
+          "minimum": 2,
+          "as_cost": true
+        },
+        {
+          "type": "reveal_hand",
+          "target": "OPPONENT_ACTIVE"
+        },
+        {
+          "type": "opponent_hand_to_bottom",
+          "target": "OPPONENT_ACTIVE",
+          "amount": 1,
+          "card_category": "TRAINER"
+        }
+      ]
+    },
+    {
+      "id": "swsh2_en_203",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "choice",
+          "effects": [
+            {
+              "type": "search_deck",
+              "target": "DECK",
+              "amount": 2,
+              "minimum": 0,
+              "card_category": "POKEMON",
+              "basic_pokemon_only": true,
+              "reveal": true
+            },
+            {
+              "type": "search_deck",
+              "target": "DECK",
+              "amount": 2,
+              "minimum": 0,
+              "card_category": "ENERGY",
+              "basic_energy_only": true,
+              "reveal": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "swsh2_en_206",
+      "kind": "TRAINER",
+      "trainerCategory": "TOOL",
+      "effects": [
+        {
+          "type": "hit_points_modifier",
+          "target": "SELF",
+          "amount": 30
+        }
+      ]
+    },
+    {
+      "id": "swsh2_en_207",
+      "kind": "TRAINER",
+      "trainerCategory": "ITEM",
+      "effects": [
+        {
+          "type": "select_pokemon",
+          "target": "SELECT_OWN_POKEMON",
+          "pokemon_families": "V|GX",
+          "family_match": "NONE",
+          "effects": [
+            {
+              "type": "return_to_hand",
+              "target": "CHOSEN_POKEMON",
+              "discard_attached": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "swsh2_en_208",
+      "kind": "TRAINER",
+      "trainerCategory": "ITEM",
+      "effects": [
+        {
+          "type": "discard_tool",
+          "target": "ALL_OWN_POKEMON",
+          "amount": 2,
+          "minimum": 0,
+          "both_sides": true
+        }
+      ]
+    },
+    {
+      "id": "swsh3-5_en_078",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "search_deck",
+          "target": "DECK",
+          "amount": 1,
+          "minimum": 0,
+          "card_category": "ENERGY",
+          "reveal": true
+        },
+        {
+          "type": "search_deck",
+          "target": "DECK",
+          "amount": 1,
+          "minimum": 0,
+          "card_category": "POKEMON",
+          "pokemon_types": "DARKNESS",
+          "reveal": true
+        }
+      ]
+    },
+    {
+      "id": "swsh3-5_en_080",
+      "kind": "TRAINER",
+      "trainerCategory": "ITEM",
+      "effects": [
+        {
+          "type": "select_pokemon",
+          "target": "SELECT_OWN_POKEMON",
+          "damage_counters_min": 1,
+          "energy_units_min": 1,
+          "energy_type": "PSYCHIC",
+          "effects": [
+            {
+              "type": "heal",
+              "target": "CHOSEN_POKEMON",
+              "amount": 80,
+              "bind": "healed"
+            },
+            {
+              "type": "conditional",
+              "conditions": [
+                {
+                  "type": "BOUND_COUNT",
+                  "bind": "healed",
+                  "value": 1,
+                  "comparison": ">="
+                }
+              ],
+              "effects": [
+                {
+                  "type": "discard_energy",
+                  "target": "CHOSEN_POKEMON",
+                  "amount": 1,
+                  "minimum": 1,
+                  "count_mode": "UNITS",
+                  "energy_type": "PSYCHIC"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "swsh3_en_187",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "search_deck",
+          "target": "DECK",
+          "amount": 1,
+          "minimum": 0,
+          "card_category": "ENERGY",
+          "reveal": true
+        },
+        {
+          "type": "search_deck",
+          "target": "DECK",
+          "amount": 1,
+          "minimum": 0,
+          "card_category": "POKEMON",
+          "pokemon_types": "DARKNESS",
+          "reveal": true
+        }
+      ]
+    },
+    {
+      "id": "swsh3_en_188",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "evolve_selected_from_deck",
+          "target": "SELECT_OWN_POKEMON",
+          "target_count": 2,
+          "minimum": 0,
+          "evolution_timing": "STRICT"
+        }
+      ]
+    },
+    {
+      "id": "swsh3_en_189",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "attach_energy",
+          "target": "SELECT_OWN_POKEMON",
+          "source": "DISCARD",
+          "amount": 2,
+          "minimum": 0,
+          "basic_energy_only": true,
+          "target_scope": "OWN_FIELD",
+          "target_pokemon_families": "VMAX",
+          "distribution": "SAME_TARGET",
+          "bind": "attached"
+        },
+        {
+          "type": "conditional",
+          "conditions": [
+            {
+              "type": "BOUND_COUNT",
+              "bind": "attached",
+              "value": 1,
+              "comparison": ">="
+            }
+          ],
+          "effects": [
+            {
+              "type": "discard_hand",
+              "target": "SELF"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "swsh3_en_195",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "evolve_selected_from_deck",
+          "target": "SELECT_OWN_POKEMON",
+          "target_count": 2,
+          "minimum": 0,
+          "evolution_timing": "STRICT"
+        }
+      ]
+    },
+    {
+      "id": "swsh3_en_196",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "attach_energy",
+          "target": "SELECT_OWN_POKEMON",
+          "source": "DISCARD",
+          "amount": 2,
+          "minimum": 0,
+          "basic_energy_only": true,
+          "target_scope": "OWN_FIELD",
+          "target_pokemon_families": "VMAX",
+          "distribution": "SAME_TARGET",
+          "bind": "attached"
+        },
+        {
+          "type": "conditional",
+          "conditions": [
+            {
+              "type": "BOUND_COUNT",
+              "bind": "attached",
+              "value": 1,
+              "comparison": ">="
+            }
+          ],
+          "effects": [
+            {
+              "type": "discard_hand",
+              "target": "SELF"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "swsh3_en_199",
+      "kind": "TRAINER",
+      "trainerCategory": "TOOL",
+      "effects": [
+        {
+          "type": "passive_effect_guard",
+          "target": "ALL_OWN_POKEMON",
+          "source": "ATTACK",
+          "source_active_only": true,
+          "scope": "EFFECTS_ONLY",
+          "from": "OPPONENT"
+        }
+      ]
+    },
+    {
+      "id": "swsh3_en_200",
+      "kind": "TRAINER",
+      "trainerCategory": "ITEM",
+      "effects": [
+        {
+          "type": "coin_flip",
+          "flips": 1,
+          "heads": [
+            {
+              "type": "select_pokemon",
+              "target": "SELECT_OWN_POKEMON",
+              "stage": "BASIC",
+              "pokemon_families": "GX",
+              "family_match": "NONE",
+              "effects": [
+                {
+                  "type": "attach_energy",
+                  "target": "CHOSEN_POKEMON",
+                  "source": "DISCARD",
+                  "amount": 1,
+                  "minimum": 1,
+                  "target_scope": "OWN_FIELD",
+                  "basic_energy_only": true
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "swsh4-5_en_068",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "draw",
+          "target": "SELF",
+          "amount": 2
+        },
+        {
+          "type": "conditional",
+          "conditions": [
+            {
+              "type": "KNOCKED_OUT_LAST_TURN",
+              "target": "SELF"
+            }
+          ],
+          "effects": [
+            {
+              "type": "draw",
+              "target": "SELF",
+              "amount": 2
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "swsh4-5_en_069",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "search_deck",
+          "target": "DECK",
+          "amount": 1,
+          "minimum": 0,
+          "card_category": "ENERGY",
+          "reveal": true
+        },
+        {
+          "type": "search_deck",
+          "target": "DECK",
+          "amount": 1,
+          "minimum": 0,
+          "card_category": "POKEMON",
+          "pokemon_types": "DARKNESS",
+          "reveal": true
+        }
+      ]
+    },
+    {
+      "id": "swsh4_en_179",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "draw",
+          "target": "SELF",
+          "amount": 3,
+          "bind": "allister-draw"
+        },
+        {
+          "type": "conditional",
+          "conditions": [
+            {
+              "type": "BOUND_COUNT",
+              "bind": "allister-draw",
+              "value": 1,
+              "comparison": ">="
+            }
+          ],
+          "effects": [
+            {
+              "type": "discard",
+              "target": "HAND",
+              "amount": 3,
+              "minimum": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "swsh4_en_180",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "attach_energy",
+          "target": "SELECT_OWN_POKEMON",
+          "source": "DECK",
+          "amount": 5,
+          "minimum": 0,
+          "top_count": 5,
+          "remainder": "DISCARD",
+          "target_scope": "OWN_BENCH",
+          "target_pokemon_type": "FIGHTING",
+          "distribution": "ANY"
+        }
+      ]
+    },
+    {
+      "id": "swsh4_en_181",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "mayPlayFirstTurn": true,
+      "effects": [
+        {
+          "type": "draw",
+          "target": "SELF",
+          "amount": 2
+        }
+      ]
+    },
+    {
+      "id": "swsh4_en_184",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "coin_flip",
+          "flips": 2,
+          "effects": [
+            {
+              "type": "repeat_per_heads",
+              "effects": [
+                {
+                  "type": "search_deck",
+                  "target": "DECK",
+                  "amount": 1,
+                  "minimum": 1
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "swsh4_en_192",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "draw",
+          "target": "SELF",
+          "amount": 3,
+          "bind": "allister-draw"
+        },
+        {
+          "type": "conditional",
+          "conditions": [
+            {
+              "type": "BOUND_COUNT",
+              "bind": "allister-draw",
+              "value": 1,
+              "comparison": ">="
+            }
+          ],
+          "effects": [
+            {
+              "type": "discard",
+              "target": "HAND",
+              "amount": 3,
+              "minimum": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "swsh4_en_193",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "attach_energy",
+          "target": "SELECT_OWN_POKEMON",
+          "source": "DECK",
+          "amount": 5,
+          "minimum": 0,
+          "top_count": 5,
+          "remainder": "DISCARD",
+          "target_scope": "OWN_BENCH",
+          "target_pokemon_type": "FIGHTING",
+          "distribution": "ANY"
+        }
+      ]
+    },
+    {
+      "id": "swsh4_en_194",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "mayPlayFirstTurn": true,
+      "effects": [
+        {
+          "type": "draw",
+          "target": "SELF",
+          "amount": 2
+        }
+      ]
+    },
+    {
+      "id": "swsh4_en_196",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "search_discard_pile",
+          "target": "DISCARD",
+          "amount": 4,
+          "minimum": 0,
+          "card_kinds": "POKEMON|BASIC_ENERGY",
+          "destination": "HAND",
+          "pokemon_or_basic_energy_type": "WATER"
+        }
+      ]
+    },
+    {
+      "id": "swsh4_en_197",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "coin_flip",
+          "flips": 2,
+          "effects": [
+            {
+              "type": "repeat_per_heads",
+              "effects": [
+                {
+                  "type": "search_deck",
+                  "target": "DECK",
+                  "amount": 1,
+                  "minimum": 1
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "swsh4_en_200",
+      "kind": "TRAINER",
+      "trainerCategory": "TOOL",
+      "effects": [
+        {
+          "type": "hit_points_modifier",
+          "target": "SELF",
+          "amount": 50,
+          "conditions": [
+            {
+              "type": "IS_BASIC",
+              "target": "SELF"
+            },
+            {
+              "type": "NOT",
+              "conditions": [
+                {
+                  "type": "IS_GX",
+                  "target": "SELF"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "swsh4_en_201",
+      "kind": "TRAINER",
+      "trainerCategory": "TOOL",
+      "effects": [
+        {
+          "type": "tool_hand_play_guard",
+          "target": "SELF",
+          "pokemon_families": "VMAX",
+          "remaining_hp_max": 100
+        },
+        {
+          "type": "hit_points_modifier",
+          "target": "SELF",
+          "amount": -100,
+          "conditions": [
+            {
+              "type": "IS_VMAX",
+              "target": "SELF"
+            }
+          ]
+        },
+        {
+          "type": "prize_card_modifier",
+          "target": "SELF",
+          "amount": -1,
+          "opponent_attack_damage_only": true,
+          "conditions": [
+            {
+              "type": "IS_VMAX",
+              "target": "SELF"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "swsh4_en_202",
+      "kind": "TRAINER",
+      "trainerCategory": "TOOL",
+      "triggers": [
+        {
+          "trigger": "PASSIVE",
+          "effects": [
+            {
+              "type": "borrow_attacks",
+              "target": "SELF",
+              "source": "PREVIOUS_EVOLUTIONS"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "swsh4_en_203",
+      "kind": "TRAINER",
+      "trainerCategory": "TOOL",
+      "effects": [
+        {
+          "type": "bench_attack_damage_bonus",
+          "target": "SELF",
+          "amount": 30,
+          "defender_pokemon_families": "V|GX"
+        }
+      ]
+    },
+    {
+      "id": "swsh7_en_234",
+      "kind": "TRAINER",
+      "trainerCategory": "STADIUM",
+      "activation": {
+        "usage": "ONCE_PER_PLAYER_TURN",
+        "effects": [
+          {
+            "type": "search_deck",
+            "target": "DECK",
+            "amount": 1,
+            "minimum": 0,
+            "card_category": "POKEMON",
+            "evolution_pokemon_only": true,
+            "pokemon_types": "GRASS",
+            "reveal": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "swsh8_en_282",
+      "kind": "TRAINER",
+      "trainerCategory": "STADIUM",
+      "activation": {
+        "usage": "ONCE_PER_PLAYER_TURN",
+        "effects": [
+          {
+            "type": "search_discard_pile",
+            "target": "DISCARD",
+            "amount": 1,
+            "minimum": 1,
+            "card_category": "ENERGY",
+            "basic_energy_only": true,
+            "destination": "HAND"
+          }
+        ]
+      }
+    },
+    {
+      "id": "xy10_en_124",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "coin_flip",
+          "flips": 2,
+          "effects": [
+            {
+              "type": "repeat_per_heads",
+              "effects": [
+                {
+                  "type": "discard_top_deck",
+                  "target": "OPPONENT_ACTIVE",
+                  "amount": 2
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "xy11_en_113",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "remove_attack_effects",
+          "target": "SELF",
+          "scope": "BOTH"
+        }
+      ]
+    },
+    {
+      "id": "xy12_en_107",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "search_discard_pile",
+          "target": "DISCARD",
+          "amount": 6,
+          "minimum": 6,
+          "card_kinds": "POKEMON|BASIC_ENERGY",
+          "destination": "DECK_SHUFFLED"
+        }
+      ]
+    },
+    {
+      "id": "xy12_en_108",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "discard",
+          "target": "HAND",
+          "amount": 1,
+          "minimum": 1,
+          "as_cost": true
+        },
+        {
+          "type": "search_deck",
+          "target": "DECK",
+          "amount": 1,
+          "minimum": 1,
+          "top_count": 8,
+          "reveal": false
+        }
+      ]
+    },
+    {
+      "id": "xy3_en_109",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "draw_until",
+          "target": "SELF",
+          "amount": 1,
+          "count_type": "HAND_SIZE",
+          "count_target": "OPPONENT_ACTIVE"
+        }
+      ]
+    },
+    {
+      "id": "xy3_en_110",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "search_deck",
+          "target": "DECK",
+          "amount": 2,
+          "minimum": 0,
+          "card_category": "POKEMON",
+          "pokemon_names": "Amaura|Tyrunt",
+          "destination": "BENCH"
+        }
+      ]
+    },
+    {
+      "id": "xy3_en_111",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "search_deck",
+          "target": "DECK",
+          "amount": 1,
+          "minimum": 0,
+          "card_category": "POKEMON",
+          "pokemon_types": "FIGHTING",
+          "reveal": true
+        },
+        {
+          "type": "search_deck",
+          "target": "DECK",
+          "amount": 1,
+          "minimum": 0,
+          "card_category": "TRAINER",
+          "trainer_category": "ITEM",
+          "reveal": true
+        }
+      ]
+    },
+    {
+      "id": "xy4_en_117",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "return_to_hand",
+          "target": "SELECT_OWN_POKEMON",
+          "discard_attached": true
+        }
+      ]
+    },
+    {
+      "id": "xy4_en_118",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "recover_all_discard",
+          "target": "DISCARD",
+          "destination": "DECK_SHUFFLED",
+          "excluded_definition_ids": "xy4_en_099|xy4_en_118"
+        },
+        {
+          "type": "recover_all_discard",
+          "target": "OPPONENT_ACTIVE",
+          "destination": "DECK_SHUFFLED",
+          "excluded_definition_ids": "xy4_en_099|xy4_en_118"
+        }
+      ]
+    },
+    {
+      "id": "xy4_en_119",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "choice",
+          "require_usable_option": true,
+          "effects": [
+            {
+              "type": "discard_tool",
+              "target": "ALL_OWN_POKEMON",
+              "amount": 1,
+              "minimum": 1,
+              "both_sides": true
+            },
+            {
+              "type": "discard_energy",
+              "target": "ALL_OWN_POKEMON",
+              "amount": 1,
+              "minimum": 1,
+              "card_kind": "SPECIAL"
+            },
+            {
+              "type": "discard_energy",
+              "target": "ALL_OPPONENT_POKEMON",
+              "amount": 1,
+              "minimum": 1,
+              "card_kind": "SPECIAL"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "xy5_en_157",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "conditional",
+          "conditions": [
+            {
+              "type": "HAND_SIZE",
+              "target": "SELF",
+              "value": 0,
+              "comparison": "=="
+            }
+          ],
+          "effects": [
+            {
+              "type": "search_discard_pile",
+              "target": "DISCARD",
+              "amount": 1,
+              "minimum": 1,
+              "card_category": "POKEMON",
+              "pokemon_types": "WATER",
+              "destination": "BENCH",
+              "any_stage": true,
+              "bind": "revived"
+            },
+            {
+              "type": "conditional",
+              "conditions": [
+                {
+                  "type": "BOUND_COUNT",
+                  "bind": "revived",
+                  "value": 1,
+                  "comparison": ">="
+                }
+              ],
+              "effects": [
+                {
+                  "type": "draw",
+                  "target": "SELF",
+                  "amount": 5
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "xy5_en_158",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "conditional",
+          "conditions": [
+            {
+              "type": "HAND_SIZE",
+              "target": "SELF",
+              "value": 0,
+              "comparison": "=="
+            }
+          ],
+          "effects": [
+            {
+              "type": "search_discard_pile",
+              "target": "DISCARD",
+              "amount": 1,
+              "minimum": 1,
+              "card_category": "POKEMON",
+              "pokemon_types": "FIGHTING",
+              "destination": "BENCH",
+              "any_stage": true,
+              "bind": "revived"
+            },
+            {
+              "type": "conditional",
+              "conditions": [
+                {
+                  "type": "BOUND_COUNT",
+                  "bind": "revived",
+                  "value": 1,
+                  "comparison": ">="
+                }
+              ],
+              "effects": [
+                {
+                  "type": "draw",
+                  "target": "SELF",
+                  "amount": 5
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "xy5_en_159",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "shuffle_hand",
+          "target": "SELF"
+        },
+        {
+          "type": "coin_flip",
+          "flips": 1,
+          "heads": [
+            {
+              "type": "draw",
+              "target": "SELF",
+              "amount": 7
+            }
+          ],
+          "tails": [
+            {
+              "type": "draw",
+              "target": "SELF",
+              "amount": 4
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "xy5_en_160",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "conditional",
+          "conditions": [
+            {
+              "type": "KNOCKED_OUT_LAST_TURN",
+              "target": "OWN_ACTIVE"
+            }
+          ],
+          "effects": [
+            {
+              "type": "search_deck",
+              "target": "DECK",
+              "amount": 2,
+              "minimum": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "xy6_en_107",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "evolve_selected_from_deck",
+          "target": "SELECT_OWN_POKEMON",
+          "target_count": 1,
+          "minimum": 1,
+          "evolution_timing": "ANY",
+          "excluded_host_family": "EX_LEGACY"
+        }
+      ]
+    },
+    {
+      "id": "xy6_en_108",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "search_deck",
+          "target": "DECK",
+          "amount": 3,
+          "minimum": 0,
+          "card_category": "POKEMON",
+          "pokemon_types": "COLORLESS",
+          "reveal": true
+        }
+      ]
+    },
+    {
+      "id": "xy7_en_095",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "search_deck",
+          "target": "DECK",
+          "amount": 1,
+          "minimum": 0,
+          "reveal": true,
+          "card_category": "TRAINER",
+          "trainer_category": "SUPPORTER"
+        },
+        {
+          "type": "search_deck",
+          "target": "DECK",
+          "amount": 1,
+          "minimum": 0,
+          "reveal": true,
+          "card_category": "ENERGY",
+          "basic_energy_only": true
+        }
+      ]
+    },
+    {
+      "id": "xy8_en_161",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "choice",
+          "require_usable_option": true,
+          "effects": [
+            {
+              "type": "search_deck",
+              "target": "DECK",
+              "amount": 1,
+              "minimum": 0,
+              "card_category": "POKEMON",
+              "basic_pokemon_only": true,
+              "pokemon_families": "EX_LEGACY",
+              "family_match": "ANY",
+              "destination": "BENCH"
+            },
+            {
+              "type": "search_deck",
+              "target": "DECK",
+              "amount": 3,
+              "minimum": 0,
+              "card_category": "POKEMON",
+              "basic_pokemon_only": true,
+              "pokemon_families": "EX_LEGACY",
+              "family_match": "NONE",
+              "destination": "BENCH"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "xy8_en_162",
+      "kind": "TRAINER",
+      "trainerCategory": "SUPPORTER",
+      "effects": [
+        {
+          "type": "choice",
+          "require_usable_option": true,
+          "effects": [
+            {
+              "type": "draw_until",
+              "target": "SELF",
+              "amount": 5
+            },
+            {
+              "type": "turn_attack_bonus",
+              "target": "SELF",
+              "amount": 20
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

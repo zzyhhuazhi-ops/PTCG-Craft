@@ -13,6 +13,22 @@ public final class BattleAnimationTimingTest {
         var first=new Cue(Kind.DAMAGE,null,UUID.randomUUID(),30,"招式伤害·DRAGON",null);
         var bench=new Cue(Kind.DAMAGE,null,UUID.randomUUID(),10,"招式伤害·DRAGON",null);
         var orderedHits=List.of(first,bench,first,leave,bench,coins,first);
+        var repeat = new BattleAnimationTiming.RepeatedAttack();
+        var declare = new Cue(Kind.ATTACK,UUID.randomUUID(),UUID.randomUUID(),0,"attack",null);
+        var other = new Cue(Kind.ATTACK,declare.seat(),UUID.randomUUID(),0,"attack",null);
+        repeat.observe(declare,100_000_000L);
+        require(repeat.earliest(declare,2_950_000_000L)==2_950_000_000L,"failed attack cannot trigger repeat staging");
+        repeat.observe(first,1_650_000_000L);
+        require(repeat.earliest(declare,2_950_000_000L)==3_820_000_000L,"repeat declaration lost its recovery beat");
+        require(repeat.earliest(other,2_950_000_000L)==2_950_000_000L,"another attacker inherited the repeat cadence");
+        require(repeat.earliest(declare,5_000_000_000L)==5_000_000_000L,"late receipt must play immediately");
+        require(repeat.earliest(bench,1_650_000_000L)==1_650_000_000L,"spread damage acquired a new introduction");
+        require(!repeat.groupedContact(other)&&repeat.groupedContact(declare),"first strike needs a confirmed repeat from its own attacker");
+        repeat.observe(declare,3_820_000_000L);
+        repeat.observe(first,5_370_000_000L);
+        require(repeat.groupedContact(null),"second strike needs the same contact finish without a third attack");
+        repeat.observe(cue(Kind.TURN),5_600_000_000L);
+        require(repeat.earliest(declare,5_900_000_000L)==5_900_000_000L,"repeat leaked into another turn");
         require(BattleAnimationTiming.spreadEnd(orderedHits,0)==2,"spread must stop before the same target is hit again");
         require(BattleAnimationTiming.spreadEnd(orderedHits,2)==3,"KO must separate confirmed impacts");
         require(BattleAnimationTiming.spreadEnd(orderedHits,4)==5,"coin must keep its position between hits");
@@ -21,6 +37,10 @@ public final class BattleAnimationTimingTest {
         var spread=BattleAnimationTiming.legacyHitOffsets(List.of(attack,first,bench,first,leave,prize,result));
         require(spread[1]==spread[2]&&spread[3]>spread[1],"independent targets can share a beat, repeated hits cannot");
         require(spread[4]==spread[3]&&spread[5]==spread[3]&&spread[6]==spread[3],"settlement follows the last repeated hit");
+        var repeatedSpread=BattleAnimationTiming.legacyHitOffsets(List.of(first,first,bench,bench,leave,prize));
+        require(Arrays.equals(repeatedSpread,new long[]{0,BattleAnimationTiming.HIT_STEP,BattleAnimationTiming.HIT_STEP,
+            2*BattleAnimationTiming.HIT_STEP,2*BattleAnimationTiming.HIT_STEP,2*BattleAnimationTiming.HIT_STEP}),
+            "legacy spread rewound a later Bench hit or hid a repeat on the same target");
         var batch=List.of(coins,attack,damage,leave,prize,result);
         require(BattleAnimationTiming.offset(attack,batch)>=BattleAnimationTiming.duration(coins),"coin result must settle before attack");
         var repeated=List.of(coins,coins,coins,attack,damage);

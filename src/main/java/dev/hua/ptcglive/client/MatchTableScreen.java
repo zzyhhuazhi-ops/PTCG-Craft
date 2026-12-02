@@ -27,6 +27,7 @@ import net.minecraft.text.Text;
 import net.minecraft.util.Formatting;
 import org.lwjgl.glfw.GLFW;
 import java.util.*;
+import java.util.function.Consumer;
 import java.util.function.IntConsumer;
 import static dev.hua.ptcglive.client.PtcgLiveTheme.*;
 
@@ -51,6 +52,7 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
     private enum DropZone { OWN_ACTIVE, OWN_BENCH, ARENA }
     /** 一次拖放对应多个服务器操作时，在落点弹出的小菜单。 */
     private record Popup(int x, int y, List<MatchSession.Option> options) { }
+    private record DragLanding(String sourceKey,String cardId,Rect rect) { }
     /** 点开的弃牌区／放逐区（只读）；zoneId 是 MatchRegionModel 的区域编号。 */
     private record PileView(String zoneId, String titleZh) { }
     private enum OverlayKind { EFFECT, MULLIGAN, PILE }
@@ -68,17 +70,30 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
     /** Bounded, battle-only linear filtering keeps moving/tilting faces stable at GUI scale. */
     private final CardBoxArtCache artwork = new CardBoxArtCache(64, 512, true);
     private MatchSession.Snapshot snapshot;
+    private Consumer<MatchIntentPayload> intentSender = ClientPlayNetworking::send;
     private MatchRegionModel model;
     private PtcgLiveTableLayout cachedLayout;
+    private final BenchExpansionAnimation benchExpansion=new BenchExpansionAnimation();
     private boolean perspective=true, cameraDebug;
     private BattleTablePreset tablePreset=BattleTablePreset.B;
     private PocketTableCamera.Settings cameraSettings=tablePreset.settings();
     private PocketTableCamera cachedCamera;
     private final Map<String,Double> tableHover=new HashMap<>();
     private long hoverUpdated;
+    private long selectionShadeUpdated;
+    private double selectionShade;
+    private final CardFocusAnimation cardFocusAnimation=new CardFocusAnimation();
     private final BattleTableEnvironment tableEnvironment=new BattleTableEnvironment();
 
     private MatchRegionModel.Card dragging;
+    private DragLanding pendingDragLanding;
+    private DragLanding returningDrag;
+    private Rect dragReturnTarget;
+    private long dragReturnStarted;
+    private int dragReturnScreenWidth,dragReturnScreenHeight;
+    private static final long DRAG_RETURN_NS=180_000_000L;
+    private double dragMouseX,dragMouseY;
+    private final Map<AnimatedCue,Rect> dragEntryOrigins=new IdentityHashMap<>();
     private MatchRegionModel.Card selectedSource;
     /** 开始拖动时那张卡所在的位置（升起的手牌按升起后的位置算）。 */
     private Rect dragOrigin;
@@ -88,6 +103,8 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
     private boolean draggingCounter;
     private String message = "";
     private int flowPage, selectionPage, mulliganPage, pilePage, popupPage;
+    private double cardGridScroll;
+    private boolean draggingCardScrollbar;
     private boolean menuOpen, concedeArmed, endTurnArmed, effectCollapsed;
     private Popup popup;
     private BattleCardPanel cardPanel;
@@ -98,16 +115,17 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
     /** 提示区里文字能写到的最低 y（再往下是按钮），init 时算好。 */
     private int promptTextBottom;
     private record AnimatedCue(MatchPresentation.Cue cue, long started, Rect previousTarget,
-                               int previousWidth, int previousHeight, Rect previousLogical, int coinIndex, int coinCount,
-                               long batch, EnergyType type, String previousCard, int coinHeadsThrough, int previousDamage,
-                               EnergyTransferAnimation.Link energyTransfer,EnergyDiscardAnimation.Slot energyDiscard,int toolIndex,UUID toolInstance,int toolReturnOrder,StadiumAnimation.Departure stadium,StadiumAnimation.Departure rejectedStadium,DiscardAnimation.Arrival pileArrival) { }
+                               int previousWidth, int previousHeight, Rect previousLogical, PtcgLiveTableLayout previousLayout, int coinIndex, int coinCount,
+                               long batch, EnergyType type, boolean repeatColorlessHit, String previousCard, int coinHeadsThrough, int previousDamage, PokemonView defeatedByDamage,
+                               EnergyTransferAnimation.Link energyTransfer,EnergyDiscardAnimation.Slot energyDiscard,int toolIndex,UUID toolInstance,int toolReturnOrder,StadiumAnimation.Departure stadium,StadiumAnimation.Departure rejectedStadium,DiscardAnimation.Arrival pileArrival,
+                               List<KnockoutAnimation.Landing> knockoutPile) { }
     private final List<AnimatedCue> animations = new ArrayList<>();
     private final Map<AnimatedCue,List<CardInstance>> drawnCards=new HashMap<>();
     private final List<UUID> visibleNumberTargets=new ArrayList<>();
     private static final SpecialCondition[] CONDITIONS=SpecialCondition.values();
     private final Map<AnimatedCue,BattleAnimationEngine.Definition> animationDefinitions=new HashMap<>();
-    private final BattleAudio battleAudio = new BattleAudio();
     private final BattlePresentationClock presentationClock=new BattlePresentationClock();
+    private final BattleAudio battleAudio = new BattleAudio(presentationClock);
     private BattleAnimationEngine.Quality animationQuality=BattleAnimationEngine.Quality.HIGH;
     private boolean shakeEnabled=true;
     private AnimatedCue lastElectricCue;
@@ -119,23 +137,44 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
     private long sentAt;
     private long frameNow;
     private long introStarted;
+    private static final long OPENING_VERSUS_NS=2_550_000_000L;
+    private static final net.minecraft.util.Identifier VERSUS_TITLE=net.minecraft.util.Identifier.of("ptcglive_mc","textures/gui/battle/versus_title.png");
     private long resultStarted;
+    private String lastViewedActive;
+    private static final long SETTLEMENT_ENTRANCE_NS=3_800_000_000L;
     private long orderedBatchEnd;
-    private boolean awaitingServer, disconnected, socialWaiting;
+    private final BattleAnimationTiming.RepeatedAttack repeatedAttack = new BattleAnimationTiming.RepeatedAttack();
+    private boolean awaitingServer, disconnected, socialWaiting, reconnectPaused;
     private boolean presentationLocked, controlsWaitingForCue;
     private UUID displayedReveal;
     private long revealStarted;
+    private List<Placed> departingReveal=List.of();
+    private long revealExitEnd,departingRevealStarted;
+    private int revealExitWidth,revealExitHeight,revealExitSide;
     private final CardSelectionAnimation cardSelectionAnimation=new CardSelectionAnimation();
     private String displayedChoice="";
     private long choiceStarted;
+    private CopyAttackPanel.Tap copyTap;
 
-    MatchTableScreen(MatchSession.Snapshot snapshot) { this(null, snapshot); }
-    MatchTableScreen(MatchScreen parent, MatchSession.Snapshot snapshot) {
+    MatchTableScreen(MatchSession.Snapshot snapshot) { this(null, snapshot, false); }
+    MatchTableScreen(MatchSession.Snapshot snapshot, boolean reconnectPaused) { this(null, snapshot, reconnectPaused); }
+    MatchTableScreen(MatchScreen parent, MatchSession.Snapshot snapshot) { this(parent, snapshot, false); }
+    private MatchTableScreen(MatchScreen parent, MatchSession.Snapshot snapshot, boolean reconnectPaused) {
         super(Text.literal("卡牌对战桌")); this.parent = parent; this.snapshot = snapshot; this.model = MatchRegionModel.from(snapshot);
+        this.reconnectPaused = reconnectPaused;
+        rememberViewedActive(snapshot,true);
+        resetTableEnvironment(snapshot,presentationClock.now());
+        benchExpansion.reset(benchSlots(bottomSeat()),benchSlots(topSeat()));
         if(snapshot.game().turnNumber()<=1&&snapshot.game().result()==null)introStarted=presentationClock.now();
         if(snapshot.game().result()!=null)resultStarted=presentationClock.now();
     }
     @Override public UUID matchId() { return snapshot.game().matchId(); }
+    @Override public void reconnectPaused(boolean paused) {
+        if(reconnectPaused==paused)return;
+        reconnectPaused=paused; awaitingServer=false;copyTap=null;
+        if(paused)message="对手连接中断，正在等待重连；双方操作暂时锁定。";
+        clearAndInit();
+    }
     public void socialNotice(String notice){socialWaiting=false;message=notice;clearAndInit();}
 
     // ================= 按钮 =================
@@ -166,21 +205,24 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
             return;
         }
         if (snapshot.game().result()!=null) { addResultButtons(layout); return; }
+        if(pileView!=null&&!finitePresentationLocked()){
+            promptTextBottom=layout.prompt().bottom();addOverlayButtons(layout,pileOverlay(),List.of());return;
+        }
         // Choice sheets own the foreground; ordinary turn buttons must not cover their tray.
-        if((selectionOverlay()||choiceOverlay())&&!finitePresentationLocked()&&overlay()!=null){
+        if(cardSheetOpen()&&!finitePresentationLocked()&&overlay()!=null){
             promptTextBottom=layout.prompt().bottom();addOverlayButtons(layout,overlay(),flowOptions());return;
         }
         // The menu owns input: underlying turn buttons can overlap it in tall/narrow windows.
         if(menuOpen&&!battleInputLocked()){
             promptTextBottom=layout.prompt().bottom();addMenuButtons(layout);return;
         }
-        addDrawableChild(new TableButton(layout.menuButton(), "菜单", TableButton.Style.NORMAL, k, b -> {
+        addDrawableChild(new TableButton(layout.menuButton(), "≡", TableButton.Style.LIVE, k, b -> {
             menuOpen = !menuOpen; concedeArmed = false; clearAndInit();
         }));
         if (canSwitchSeat()&&!effectCollapsed)
             addDrawableChild(new TableButton(layout.switchButton(), "切换视角", TableButton.Style.NORMAL, k, b -> switchSeat()));
         var endTurn = option(END_TURN_LABEL);
-        var end = new TableButton(layout.endTurn(), endTurnArmed?"仍然结束":END_TURN_LABEL, TableButton.Style.END_TURN, k,
+        var end = new TableButton(layout.endTurn(), endTurnArmed?"仍然结束":END_TURN_LABEL, TableButton.Style.LIVE_PRIMARY, k,
             b -> endTurn.ifPresent(option -> {
                 boolean otherActions=snapshot.options().stream().anyMatch(o->o.enabled()&&!o.labelZh().equals(END_TURN_LABEL)&&!o.labelZh().equals(CONCEDE_LABEL));
                 if(otherActions&&!endTurnArmed){endTurnArmed=true;message="仍有合法动作；可以继续操作，或点击“仍然结束”。";clearAndInit();}
@@ -190,7 +232,7 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
         addDrawableChild(end);
         promptTextBottom = layout.prompt().bottom();
         if(battleInputLocked()){
-            if((selectionOverlay()||choiceOverlay())&&!finitePresentationLocked())addOverlayButtons(layout,overlay(),flowOptions());
+            if(cardSheetOpen()&&!finitePresentationLocked())addOverlayButtons(layout,overlay(),flowOptions());
             return;
         }
         if (popup != null) addPopupButtons(layout);
@@ -231,12 +273,12 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
         addDrawableChild(concedeButton);
         addDrawableChild(new TableButton(x, y + 2 * step, width, height, "关闭对战桌", TableButton.Style.NORMAL, k, b -> close()));
         addDrawableChild(new TableButton(x,y+3*step,width,height,"对局记录",TableButton.Style.NORMAL,k,b->{logOpen=true;logOffset=0;menuOpen=false;clearAndInit();}));
-        addDrawableChild(new TableButton(x,y+4*step,width,height,"动画："+presentationClock.speed()+"×",TableButton.Style.NORMAL,k,b->{presentationClock.toggle();clearAndInit();}));
+        addDrawableChild(new TableButton(x,y+4*step,width,height,"动画："+presentationClock.requestedSpeed()+"×",TableButton.Style.NORMAL,k,b->{presentationClock.toggle();clearAndInit();}));
         addDrawableChild(new TableButton(x,y+5*step,width,height,soundEnabled?"音效：开":"音效：关",TableButton.Style.NORMAL,k,b->{soundEnabled=!soundEnabled;if(!soundEnabled)battleAudio.clear();clearAndInit();}));
         addDrawableChild(new TableButton(x,y+6*step,width,height,"特效画质："+animationQuality.label(),TableButton.Style.NORMAL,k,b->{animationQuality=animationQuality.next();clearAndInit();}));
         addDrawableChild(new TableButton(x,y+7*step,width,height,shakeEnabled?"震动：开":"震动：关",TableButton.Style.NORMAL,k,b->{shakeEnabled=!shakeEnabled;clearAndInit();}));
         addDrawableChild(new TableButton(x,y+8*step,width,height,perspective?"牌桌：透视":"牌桌：平面",TableButton.Style.NORMAL,k,b->toggleTableMode()));
-        addDrawableChild(new TableButton(x,y+9*step,width,height,"视角："+tablePreset.label,TableButton.Style.NORMAL,k,b->cycleTablePreset()));
+        addDrawableChild(new TableButton(x,y+9*step,width,height,"恢复参考视角",TableButton.Style.NORMAL,k,b->cycleTablePreset()));
         addDrawableChild(new TableButton(x,y+10*step,width,height,"镜头调试",TableButton.Style.NORMAL,k,b->{cameraDebug=!cameraDebug;menuOpen=false;clearAndInit();}));
     }
 
@@ -248,7 +290,7 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
     private void toggleTableMode(){perspective=!perspective;cachedCamera=null;tableHover.clear();dragging=null;dragOrigin=null;clearAndInit();}
     private void cycleTablePreset(){
         if(battleInputLocked())return;
-        tablePreset=tablePreset.next();cameraSettings=tablePreset.settings();perspective=true;
+        tablePreset=BattleTablePreset.B;cameraSettings=tablePreset.settings();perspective=true;
         cachedCamera=null;tableHover.clear();dragging=null;dragOrigin=null;selectedSource=null;popup=null;
         clearAndInit();
     }
@@ -284,18 +326,76 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
         for(var player:snapshot.game().players())if(player.id().equals(result.winner()))return player.active();
         return null;
     }
+    private void rememberViewedActive(MatchSession.Snapshot view,boolean reset){
+        if(reset)lastViewedActive=null;
+        for(var player:view.game().players())if(player.id().equals(view.game().viewingSeat())&&player.active()!=null){
+            lastViewedActive=player.active().topCardId();break;
+        }
+    }
     private Rect resultArea(PtcgLiveTableLayout layout){
         var area=layout.resultSheet();
-        if(victoryCard()==null||width-area.width()<96*layout.ui())return area;
-        int shift=Math.min(area.x()/2,area.height()/3);
-        return new Rect(area.x()+shift,area.y(),area.width(),area.height());
+        var game=snapshot.game();
+        if(game.result()!=null&&game.viewingSeat()!=null&&!game.viewingSeat().equals(game.result().winner())){
+            int k=layout.ui(),w=Math.min(244*k,width-18*k);
+            if(lastViewedActive!=null&&width>=258*k)w=Math.min(w,Math.max(168*k,(int)(width*.49)));
+            int x=lastViewedActive!=null&&width>=258*k?(width-w)*3/4:(width-w)/2;
+            int top=(int)(height*.25),h=Math.min(160*k,height-top-6*k);
+            return new Rect(x,top+(height-top-h)/2,w,h);
+        }
+        if(victoryCard()==null)return area;
+        int k=layout.ui();
+        int w=Math.min(area.width(),Math.max(182*k,width-106*k));
+        if(width-w<68*k)return area;
+        int shift=Math.min((width-w)/3,area.height()/3);
+        return new Rect((width-w)/2+shift,area.y(),w,area.height());
     }
     private long resultBannerDuration(){
         var result=snapshot.game().result();
         if(result==null||animationQuality==BattleAnimationEngine.Quality.OFF)return 0;
-        if(result.winner()==null)return 1_850_000_000L;
         var viewer=snapshot.game().viewingSeat();
-        return viewer!=null&&!viewer.equals(result.winner())?2_400_000_000L:0;
+        if(viewer==null)return result.winner()==null?1_850_000_000L:0;
+        return viewer.equals(result.winner())?VictoryAnimation.ENTER_NS:SETTLEMENT_ENTRANCE_NS;
+    }
+    private void drawVictoryShowcase(DrawContext c,PtcgLiveTableLayout layout,Rect area,double seconds,boolean effects){
+        var card=victoryCard();
+        int k=layout.ui();
+        double turn=BattleMotion.smooth((seconds-1.35)/.17);
+        double reveal=BattleMotion.smooth((seconds-1.43)/.09);
+        double handoff=BattleMotion.smooth((seconds-1.69)/.31);
+        boolean side=area.x()>layout.resultSheet().x();
+        int endW=side?Math.min(area.x()-16*k,(int)(height*.41)):(int)(height*.33);
+        double finalX=side?area.x()-10*k-endW/2.:width/2.;
+        double x=width*.5+(finalX-width*.5)*handoff;
+        VictoryAnimation.background(c,width,height,seconds,x,reveal);
+        if(card!=null&&seconds>=.73&&(side||handoff<1)){
+            double span=height*(.172+.237*BattleMotion.out((seconds-1.42)/.16));
+            int w=Math.max(1,(int)Math.round(span+(endW-span)*handoff)),h=(int)(w*1.395);
+            double faceWidth=Math.max(.018,Math.abs(Math.cos(Math.PI*turn)));
+            var m=c.getMatrices();m.push();
+            m.translate(x,height*(.478+.032*turn),0);
+            m.multiply(net.minecraft.util.math.RotationAxis.POSITIVE_Z.rotationDegrees((float)(8-17.5*turn)));
+            m.scale((float)faceWidth,1,1);
+            if(turn<.5)BattleUi.cardBack(c,-w/2,-h/2,w,h);
+            else{
+                BattleUi.card(c,textRenderer,artwork.get(card.topCardId()),name(card.topCardId()),-w/2,-h/2,w,h,CARD_BORDER);
+                if(effects&&reveal>.1){
+                    double glint=.5+.5*Math.sin(seconds*4.1);
+                    BattleSceneEffects.glint(c,w*.46,-h*.46,h*(.018+.024*glint),BattleEffects.alpha(0xFFF6FFFF,glint*.91));
+                }
+            }
+            m.pop();
+        }
+        VictoryAnimation.wipe(c,width,height,seconds);
+        if(reveal>.02){
+            double flash=BattleMotion.envelope(seconds-1.49,.42,.035,.34);
+            if(flash>0)c.fill(0,0,width,height,BattleEffects.alpha(0xFFFFFFFF,flash*.38));
+            if(side||handoff<1){
+                var m=c.getMatrices();m.push();m.translate(x,height*.12,0);
+                m.multiply(net.minecraft.util.math.RotationAxis.POSITIVE_Z.rotationDegrees(-7));
+                VictoryAnimation.title(c,(int)Math.round(Math.min(height*.156,side?finalX*.84:height*.156)),reveal);
+                m.pop();
+            }
+        }
     }
     private void drawResultSheet(DrawContext c,PtcgLiveTableLayout layout) {
         var result=snapshot.game().result();var area=resultArea(layout);int k=layout.ui(),cx=area.x()+area.width()/2;
@@ -304,35 +404,36 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
         boolean draw=result.winner()==null,effects=animationQuality!=BattleAnimationEngine.Quality.OFF;
         boolean lost=!won&&!draw&&snapshot.game().viewingSeat()!=null;
         double banner=resultBannerDuration()/1e9;
-        if(elapsed<banner){
-            c.fill(0,0,width,height,BattleEffects.alpha(lost?0xFF202B37:0xFF43556D,p*.74));
-            double label=BattleMotion.envelope(elapsed,banner,.18,.28);
-            int w=Math.min(width-16*k,244*k),h=28*k;
-            if(lost)drawDefeatBanner(c,(width-w)/2,(height-h)/2,w,h,label);
-            else BattleUi.round(c,(width-w)/2,(height-h)/2,w,h,h/2,BattleEffects.alpha(0xFF34485D,label*.90));
-            if(label>=.03)BattleUi.centeredText(c,textRenderer,lost?"落败":"平局",width/2,height/2-8*k,
-                BattleEffects.alpha(0xFFFFFFFF,label),false,2*k);
-            c.fill(0,0,width,height,BattleEffects.alpha(0xFFEAF2F6,BattleMotion.smooth((elapsed-banner+.28)/.28)));
+        if(won){
+            drawVictoryShowcase(c,layout,area,effects?elapsed:2,effects);
+            if(elapsed<banner)return;
+        }else if((lost||draw)&&snapshot.game().viewingSeat()!=null&&(!effects||elapsed>=2.32)){
+            drawSeatResult(c,layout,area,result,effects?elapsed:4);
+            return;
+        }else if(elapsed<banner){
+            double veil=.80+(draw?.083:.123)*BattleMotion.smooth(elapsed/.10);
+            c.fill(0,0,width,height,BattleEffects.alpha(draw?0xFF727F95:0xFF525D74,veil));
+            double label=BattleMotion.smooth((elapsed-.125)/.17);
+            int w=(int)Math.round(Math.min(width*.75,height*(draw?.52:.538))*(.89+.11*label));
+            int h=(int)Math.round(height*.086),centerY=(int)Math.round(height*(draw?.471:.5));
+            drawSettlementBanner(c,(width-w)/2,centerY-h/2,w,h,label,draw?0xFF98AAC6:0xFFF79B70,draw?0xFF39424F:0xFFED325A);
+            if(label>=.03){
+                var m=c.getMatrices();m.push();m.translate(width*.5,centerY,0);
+                float size=h*.074f;m.scale(size,size,1);
+                var text=BattleUi.label(draw?"平局":"落败").copy().formatted(net.minecraft.util.Formatting.BOLD);
+                c.drawText(textRenderer,text,-textRenderer.getWidth(text)/2,-4,BattleEffects.alpha(0xFFFFFFFF,label),false);
+                m.pop();
+            }
+            double fadeEnd=Math.min(banner,2.30);
+            double wash=BattleMotion.smooth((elapsed-fadeEnd+.24)/.24);
+            c.fill(0,0,width,height,BattleEffects.alpha(0xFFE9F0F6,wash));
             return;
         }
         boolean pale=draw||lost;
-        c.fillGradient(0,0,width,height,BattleEffects.alpha(won?0xFFBBE9E8:pale?0xFFEAF2F6:0xFF415D74,p*(pale?1:.84)),
-            BattleEffects.alpha(won?0xFFE5CEF6:pale?0xFFDEEBEF:0xFF243345,p*(pale?1:.89)));
-        var card=victoryCard();
-        if(card!=null&&area.x()>layout.resultSheet().x()){
-            int w=Math.min(area.x()-22*k,(int)(area.height()*.62)),h=(int)(w*1.395);
-            int x=area.x()-12*k-w/2,y=height/2;
-            double enter=effects?BattleMotion.out(elapsed/.42):1;
-            var m=c.getMatrices();m.push();m.translate(x,y+(1-enter)*h*.14,0);
-            m.multiply(net.minecraft.util.math.RotationAxis.POSITIVE_Z.rotationDegrees((float)(-4-5*(1-enter))));
-            float scale=(float)(.86+.14*enter);m.scale(scale,scale,1);
-            if(effects)BattleSceneEffects.result(c,new Rect(-w/2,-h/2,w,h),elapsed,true);
-            BattleUi.card(c,textRenderer,artwork.get(card.topCardId()),name(card.topCardId()),-w/2,-h/2,w,h,CARD_BORDER);
-            m.pop();
-        }
+        if(!won)c.fillGradient(0,0,width,height,BattleEffects.alpha(pale?0xFFEAF2F6:0xFF415D74,p*(pale?1:.84)),
+            BattleEffects.alpha(pale?0xFFDEEBEF:0xFF243345,p*(pale?1:.89)));
         BattleUi.panel(c,area,k);
-        if(lost)drawDefeatBanner(c,area.x()+8*k,area.y()+5*k,area.width()-16*k,4*k,1);
-        String title=draw?"平局":snapshot.game().viewingSeat()==null?"对局结束":won?"胜利":"落败";
+        String title=draw?"平局":snapshot.game().viewingSeat()==null?"对局结束":won?(area.x()>layout.resultSheet().x()?"对战结果":"胜利"):"落败";
         BattleUi.centeredText(c,textRenderer,title,cx,area.y()+15*k,won?0xFF287BA1:BattleUi.INK,false,2*k);
         int y=area.y()+42*k;
         for(String line:wrap(resultText(result),(area.width()-24*k)/k)) {
@@ -399,7 +500,7 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
             return;
         }
         var area = overlayArea(layout); int k = layout.ui(), height = layout.buttonHeight();
-        int y = selectionOverlay()?CardSelectionAnimation.tray(width,this.height).bottom()-height/2:area.bottom() - 4 * k - height;
+        int y = area.bottom() - 4 * k - height;
         if(content.kind()==OverlayKind.EFFECT)addDrawableChild(new TableButton(selectionOverlay()?area.x()+4*k:publicRevealOverlay()?area.x()+4*k:area.right()-66*k,selectionOverlay()?area.y()+31*k:publicRevealOverlay()?y:Math.max(0,area.y()-height-2*k),62*k,height,"收起看场面",TableButton.Style.NORMAL,k,b->{effectCollapsed=true;clearAndInit();}));
         if (content.kind() == OverlayKind.PILE) {
             int width = 60 * k;
@@ -412,7 +513,7 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
             int x = area.x() + area.width() / 2 - (flow.size() * width + (flow.size() - 1) * gap) / 2;
             for (var option : flow) { addFlowButton(option, x, y, width, height, k); x += width + gap; }
         }
-        if (content.pages() > 1) {
+        if (!scrollingCards() && content.pages() > 1) {
             var band = overlayBand(layout); int arrow = 16 * k, arrowY = band.y() + band.height() / 2 - height / 2;
             var previous = new TableButton(area.x() + 4 * k, arrowY, arrow, height, "◀", TableButton.Style.NORMAL, k,
                 b -> { turnOverlayPage(content, -1); clearAndInit(); });
@@ -430,9 +531,12 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
         var pokemon=attack==null?null:publicPokemon(snapshot,attack.pokemonId());
         int tint=pokemon==null?0xFFD9B5E8:BattleEffects.color(pokemon.pokemonType());
         for(var option:page.attacks()){
-            var button=new CopyAttackPanel.AttackButton(CopyAttackPanel.row(width,height,k,i++),
-                CopyAttackChoicePage.title(option),CopyAttackChoicePage.detail(snapshot,option),tint,k,
-                ()->BattleMotion.out((presentationClock.now()-choiceStarted)/(double)CardSelectionAnimation.ENTRY_NS),b->submit(option.index()));
+            int index=i++,count=page.attacks().size();
+            var button=new CopyAttackPanel.AttackButton(CopyAttackPanel.row(width,height,k,index,count),
+                CopyAttackChoicePage.title(option),CopyAttackChoicePage.detail(snapshot,option),tint,k,option.enabled(),
+                ()->CopyAttackPanel.progress((presentationClock.now()-choiceStarted)/1_000_000.,116,167),
+                b->submit(option.index(),new CopyAttackPanel.Tap(presentationClock.now(),pokemon==null?null:pokemon.topCardId(),
+                    (CopyAttackPanel.AttackButton)b,index,count)));
             button.active=option.enabled()&&!awaitingServer&&!disconnected;addDrawableChild(button);
         }
         int y=height-layout.buttonHeight()-5*k;
@@ -498,25 +602,45 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
 
     @Override public void update(MatchSession.Snapshot next, String notice) {
         if(next!=null && next.revision()<snapshot.revision())return;
-        boolean duplicatePrizeReply=awaitingServer&&hasPrizeOptions()&&next!=null&&next.revision()==snapshot.revision()&&(notice==null||notice.isBlank());
-        if(!duplicatePrizeReply)awaitingServer=false;socialWaiting=false;
+        boolean duplicateConfirmation=awaitingServer&&(hasPrizeOptions()||snapshot.game().effectReveal()!=null||CopyAttackChoicePage.active(snapshot))&&next!=null&&next.revision()==snapshot.revision()&&(notice==null||notice.isBlank());
+        if(next==null||next.revision()==snapshot.revision()&&notice!=null&&!notice.isBlank())copyTap=null;
+        if(!duplicateConfirmation)awaitingServer=false;socialWaiting=false;
         if (parent != null) parent.update(next, notice);
-        message = notice == null ? "" : notice; dragging = null; draggingCounter = false; popup = null; cardPanel = null; concedeArmed = false;
+        message = notice == null ? "" : notice; dragging = null; returningDrag=null; draggingCounter = false; popup = null; cardPanel = null; concedeArmed = false;
         if(next==null||next.revision()!=snapshot.revision()){selectedSource=null;endTurnArmed=false;}
-        if (next == null) { disconnected=true; animations.clear(); animationDefinitions.clear(); clearElectricEffects(); drawnCards.clear(); battleAudio.clear(); clearAndInit(); if (client != null && parent != null) client.setScreen(parent); return; }
+        if (next == null) { disconnected=true; departingReveal=List.of();revealExitEnd=0; pendingDragLanding=null; dragEntryOrigins.clear(); animations.clear(); animationDefinitions.clear(); clearElectricEffects(); drawnCards.clear(); battleAudio.clear(); clearAndInit(); if (client != null && parent != null) client.setScreen(parent); return; }
+        var landing=pendingDragLanding;
+        String landingSourceKey=landing==null?"":landing.sourceKey();
+        pendingDragLanding=null;
         boolean seatChanged = !Objects.equals(next.game().viewingSeat(), snapshot.game().viewingSeat());
         boolean ordered=snapshot.events()!=null&&next.events()!=null;
         boolean journalGap=MatchPresentation.journalGap(snapshot,next);
-        if(seatChanged||journalGap||!ordered&&next.computer()==null&&next.revision()>snapshot.revision()+1){
-            animations.clear();drawnCards.clear();clearElectricEffects();battleAudio.clear();orderedBatchEnd=0;
+        boolean resync=seatChanged||journalGap||!ordered&&next.computer()==null&&next.revision()>snapshot.revision()+1;
+        rememberViewedActive(next,resync||!Objects.equals(next.game().matchId(),snapshot.game().matchId()));
+        if(resync){
+            copyTap=null;
+            animations.clear();drawnCards.clear();clearElectricEffects();battleAudio.clear();orderedBatchEnd=0;repeatedAttack.clear();
             lastElectricCue=null;selectedPrizeSlot=-1;prizeSelectedAt=0;prizeChoiceStarted=0;
-            displayedReveal=null;revealStarted=0;displayedChoice="";choiceStarted=0;
+            displayedReveal=null;revealStarted=0;departingReveal=List.of();revealExitEnd=0;displayedChoice="";choiceStarted=0;
             cardSelectionAnimation.sync(null,0);
             if(next.game().result()!=null)resultStarted=presentationClock.now();
         }
         long now=presentationClock.now();
+        var oldReveal=snapshot.game().effectReveal();var newReveal=next.game().effectReveal();
+        if(!resync&&width>0&&height>0&&oldReveal!=null&&oldReveal.id().equals(displayedReveal)
+                &&(newReveal==null||!oldReveal.id().equals(newReveal.id()))&&publicRevealOverlay()){
+            var visible=overlay();
+            if(visible!=null){
+                departingReveal=overlayPlacements(visible);
+                revealExitWidth=width;revealExitHeight=height;
+                revealExitSide=Objects.equals(oldReveal.actor(),topSeat())?-1:1;
+                departingRevealStarted=revealStarted;
+                revealExitEnd=Math.max(now,revealStarted+CardRevealAnimation.READ_NS)+CardRevealAnimation.EXIT_NS;
+            }
+        }
         Map<UUID,Rect> previousTargets = new HashMap<>();
         Map<UUID,Rect> previousLogical=new HashMap<>();
+        var previousFieldLayout=width>0&&height>0?layout():null;
         Map<UUID,Rect> discardOrigins=new HashMap<>();
         if(width>0&&height>0)for(var p:logicalPlacements())if(p.card().key().startsWith("field:"))
             previousLogical.put(UUID.fromString(p.card().key().substring(6)),rect(p));
@@ -529,16 +653,28 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
         if(width>0&&height>0)for(var placed:selectedPlacements())
             discardOrigins.put(UUID.fromString(placed.card().key().substring(7)),rect(placed));
         animations.removeIf(a->animationExpired(a,now));
+        dragEntryOrigins.keySet().retainAll(animations);
         animationDefinitions.keySet().retainAll(animations);
         int firstNewAnimation=animations.size();
         var cues=MatchPresentation.changes(snapshot,next);
+        int frameRate=client==null?60:client.getCurrentFps();
+        long deviceLead=soundEnabled&&!cues.isEmpty()?BattleAudio.outputLatencyNanos():0;
+        long outputLead=BattleSoundPlan.queuedLeadNanos(deviceLead,frameRate);
         if(DrawCardAnimation.firstDeal(snapshot.game(),next.game()))
             cues=cues.stream().map(c->DrawCardAnimation.draw(c)
                 ?new MatchPresentation.Cue(c.kind(),c.seat(),null,c.amount(),"开局发牌",null):c).toList();
         drawnCards.keySet().retainAll(animations);
         var drawn=DrawCardAnimation.revealedCards(snapshot.game(),next.game(),cues);
-        long batchStart=now;
+        long batchStart=Math.max(now,revealExitEnd);
+        long openingLead=animationQuality!=BattleAnimationEngine.Quality.OFF&&!cues.isEmpty()
+            ?BattleSoundPlan.openingLeadNanos(cues.getFirst(),deviceLead,frameRate,deviceLead>0&&TimedBattleSound.supported()):0;
+        // Start the preparation interval after resolving the old board and journal.
+        long openingOrigin=openingLead>0?presentationClock.now():now;
+        long openingStart=openingOrigin+openingLead*presentationClock.speed();
+        batchStart=Math.max(batchStart,openingStart);
+        if(copyTap!=null)batchStart=Math.max(batchStart,copyTap.end());
         long[] legacyOffsets=ordered?null:BattleAnimationTiming.legacyHitOffsets(cues);
+        if (!ordered || snapshot.game().turnNumber() != next.game().turnNumber()) repeatedAttack.clear();
         if(ordered) {
             batchStart=Math.max(batchStart,orderedBatchEnd);
             for(var active:animations)
@@ -559,9 +695,13 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
         String moveType="";
         for(int cueIndex=0;cueIndex<cues.size();cueIndex++) {
             var cue=cues.get(cueIndex);
+            // LEAVE carries the visible knockout and the public pile arrivals.
+            // The server's settlement marker has no separate picture or sound.
+            if(cue.kind()==MatchPresentation.Kind.KNOCKOUT)continue;
             if(ordered&&cue.kind()==MatchPresentation.Kind.ATTACK){
                 for(var prior:animations)if(prior.cue().kind()==MatchPresentation.Kind.DAMAGE)
                     orderedOffset=Math.max(orderedOffset,prior.started()-batchStart+animationDuration(prior));
+                orderedOffset=repeatedAttack.earliest(cue,batchStart+orderedOffset)-batchStart;
             }
             int toolReturnOrder=isToolReturn(cue)?returnIndex++:0;
             if(!isToolReturn(cue))returnIndex=0;
@@ -572,6 +712,13 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
             }
             if(coin&&cue.text().endsWith("正面"))coinHeads++;
             long start=coin?coinStart:batchStart+(ordered?orderedOffset:BattleAnimationTiming.offset(cue,cues)+legacyOffsets[cueIndex]);
+            if (ordered) repeatedAttack.observe(cue,start);
+            if(checkupDamage(cue)){
+                String applied=poisonDamage(cue)?"中毒·附加":"灼伤·附加";
+                for(var prior:animations)if(prior.cue().kind()==MatchPresentation.Kind.STATUS&&applied.equals(prior.cue().text())&&Objects.equals(prior.cue().pokemon(),cue.pokemon()))
+                    start=Math.max(start,prior.started()+animationDuration(prior));
+                if(ordered)orderedOffset=start-batchStart;
+            }
             if(cue.kind()==MatchPresentation.Kind.RESULT){
                 for(var prior:animations)
                     start=Math.max(start,prior.started()+animationDuration(prior));
@@ -579,6 +726,26 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
             }
             var oldMon=publicPokemon(snapshot,cue.pokemon());
             var nextMon=publicPokemon(next,cue.pokemon());
+            PokemonView defeatedByDamage=null;
+            List<KnockoutAnimation.Landing> knockoutPile=List.of();
+            if(oldMon!=null&&nextMon==null&&cue.kind()==MatchPresentation.Kind.LEAVE&&cue.text().startsWith("击倒")){
+                if(animationQuality!=BattleAnimationEngine.Quality.OFF)
+                    knockoutPile=KnockoutAnimation.arrivals(snapshot.game(),next.game(),cue,oldMon,presentedDiscards);
+                for(var prior:animations){
+                    if(prior.cue().kind()!=MatchPresentation.Kind.DAMAGE||!(prior.cue().text().startsWith("招式伤害·")||checkupDamage(prior.cue())||prior.cue().text().equals("混乱伤害"))
+                        ||!oldMon.pokemonId().equals(prior.cue().pokemon()))continue;
+                    defeatedByDamage=oldMon;
+                    start=Math.max(start,prior.started()+animationDuration(prior));
+                }
+                if(ordered)orderedOffset=start-batchStart;
+                else if(defeatedByDamage!=null){
+                    long tail=start-batchStart-BattleAnimationTiming.offset(cue,cues);
+                    for(int i=cueIndex+1;i<cues.size();i++)switch(cues.get(i).kind()){
+                        case KNOCKOUT, PRIZE, TURN, CHECKUP, RESULT -> legacyOffsets[i]=Math.max(legacyOffsets[i],tail);
+                        default -> {}
+                    }
+                }
+            }
             var mon=nextMon!=null?nextMon:oldMon;
             EnergyType visualType=mon==null?null:mon.pokemonType();
             // The attack's actual damage type can differ from the printed Pokemon type.
@@ -632,14 +799,35 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
                 nextMon==null?List.of():nextMon.attachedTools(),cue.cardId(),cue.amount()>0,presentedTools):0;
             UUID toolInstance=cue.kind()==MatchPresentation.Kind.TOOL&&cue.amount()<0&&oldMon!=null&&toolSlot<oldMon.attachedTools().size()
                 ?oldMon.attachedTools().get(toolSlot).instanceId():null;
-            animations.add(new AnimatedCue(cue,start,previousTargets.get(cue.pokemon()),width,height,previousLogical.get(cue.pokemon()),
-                coin?coinIndex++:-1,coin?coinCount:0,next.revision(),visualType,oldMon==null?null:oldMon.topCardId(),coinHeads,
-                oldMon==null?-1:visualDamageBefore.getOrDefault(cue.pokemon(),oldMon.damage()),transfer,discard,toolSlot,toolInstance,toolReturnOrder,cue.kind()==MatchPresentation.Kind.STADIUM?StadiumAnimation.departure(snapshot,next):null,
+            boolean repeatColorlessHit = ordered && cue.kind()==MatchPresentation.Kind.DAMAGE && visualType==EnergyType.COLORLESS
+                && repeatedAttack.groupedContact(cueIndex+1<cues.size()?cues.get(cueIndex+1):null);
+            animations.add(new AnimatedCue(cue,start,previousTargets.get(cue.pokemon()),width,height,previousLogical.get(cue.pokemon()),previousFieldLayout,
+                coin?coinIndex++:-1,coin?coinCount:0,next.revision(),visualType,repeatColorlessHit,oldMon==null?null:oldMon.topCardId(),coinHeads,
+                oldMon==null?-1:visualDamageBefore.getOrDefault(cue.pokemon(),oldMon.damage()),defeatedByDamage,transfer,discard,toolSlot,toolInstance,toolReturnOrder,cue.kind()==MatchPresentation.Kind.STADIUM?StadiumAnimation.departure(snapshot,next):null,
                 cue.kind()==MatchPresentation.Kind.STADIUM?StadiumAnimation.rejected(snapshot,next,cue):null,
                 (cue.kind()==MatchPresentation.Kind.DISCARD||cue.kind()==MatchPresentation.Kind.LOST)?DiscardAnimation.claim(
                     snapshot.game().players().stream().filter(p->Objects.equals(p.id(),cue.seat())).findFirst().map(p->cue.kind()==MatchPresentation.Kind.LOST?p.lostZone():p.discard()).orElse(List.of()),
                     next.game().players().stream().filter(p->Objects.equals(p.id(),cue.seat())).findFirst().map(p->cue.kind()==MatchPresentation.Kind.LOST?p.lostZone():p.discard()).orElse(List.of()),
-                    cue.cardId(),discardOrigins,presentedDiscards):null));
+                    cue.cardId(),discardOrigins,presentedDiscards):null,knockoutPile));
+            if(!knockoutPile.isEmpty()){
+                long duration=animationDuration(animations.getLast());
+                if(ordered)orderedOffset=Math.max(orderedOffset,start-batchStart+duration);
+                else for(int i=cueIndex+1;i<cues.size();i++)switch(cues.get(i).kind()){
+                    case KNOCKOUT, PRIZE, TURN, CHECKUP, RESULT -> legacyOffsets[i]=Math.max(legacyOffsets[i],
+                        start+duration-batchStart-BattleAnimationTiming.offset(cues.get(i),cues));
+                    default -> {}
+                }
+            }
+            if(landing!=null&&PokemonEntryAnimation.applies(cue)&&cue.text().equals("从手牌上场")
+                &&Objects.equals(cue.seat(),next.game().viewingSeat())&&Objects.equals(cue.cardId(),landing.cardId())
+                &&next.game().hand().stream().noneMatch(card->landingSourceKey.equals("hand:"+card.instanceId()))){
+                dragEntryOrigins.put(animations.getLast(),landing.rect());landing=null;
+            }else if(!resync&&cues.size()==1&&PokemonEntryAnimation.applies(cue)&&cue.text().equals("从手牌上场")
+                &&cue.seat()!=null&&cue.seat().equals(next.game().viewingSeat())){
+                var departed=PokemonEntryAnimation.departedHandCard(snapshot.game().hand(),next.game().hand(),cue.cardId());
+                var origin=discardOrigins.get(departed);
+                if(origin!=null)dragEntryOrigins.put(animations.getLast(),origin);
+            }
             if(!drawn.isEmpty()&&DrawCardAnimation.draw(cue)&&Objects.equals(cue.seat(),next.game().viewingSeat()))
                 drawnCards.put(animations.getLast(),drawn);
             if(ordered&&spreadEnd-spreadStart>1&&cueIndex+1==spreadEnd){
@@ -650,9 +838,10 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
             if(oldMon!=null&&(cue.kind()==MatchPresentation.Kind.DAMAGE||cue.kind()==MatchPresentation.Kind.HEAL))
                 visualDamageBefore.put(cue.pokemon(),Math.max(0,visualDamageBefore.getOrDefault(cue.pokemon(),oldMon.damage())+(cue.kind()==MatchPresentation.Kind.DAMAGE?cue.amount():-cue.amount())));
             if(cue.kind()==MatchPresentation.Kind.DAMAGE&&visualType==EnergyType.LIGHTNING&&cue.text().startsWith("招式伤害·"))lastElectricCue=animations.getLast();
-            if(soundEnabled&&coin)battleAudio.enqueue("coin_land",start+(long)(CoinAnimation.landing(coinIndex-1)*1e6),.45f);
+            if(soundEnabled&&coin)battleAudio.enqueue("coin_land",now,start,CoinAnimation.landing(coinIndex-1),outputLead,deviceLead,.45f);
         }
         if(ordered&&!cues.isEmpty())orderedBatchEnd=batchStart+orderedOffset;
+        int mixerRefresh=-1;
         if(soundEnabled)for(int i=firstNewAnimation;i<animations.size();i++) {
             var animation=animations.get(i);
             var cue=animation.cue();boolean hit=cue.kind()==MatchPresentation.Kind.DAMAGE&&cue.text().startsWith("招式伤害·");
@@ -660,13 +849,27 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
             var sounds=cue.kind()==MatchPresentation.Kind.EVOLVE?BattleAnimationEngine.sounds(BattleAnimationEngine.evolution()):
                 isItemPlay(cue)?TrainerPlayAnimation.sounds(Objects.equals(cue.seat(),topSeat())):
                 hit||attack?BattleAnimationEngine.sounds(attackAnimation(animation),hit,attackContact(animation)):List.<BattleAnimationEngine.Sound>of();
-            boolean compensate=cue.kind()==MatchPresentation.Kind.EVOLVE||isItemPlay(cue);
-            long outputLead=compensate?BattleAudio.outputLatencyNanos():0;
-            if(sounds.isEmpty())battleAudio.enqueue(BattleSoundPlan.event(cue,animation.type(),Objects.equals(cue.seat(),next.game().viewingSeat())),
-                animation.started()+(cue.kind()==MatchPresentation.Kind.COIN?(long)(CoinAnimation.start(animation.coinIndex())*1e6):0),.55f);
-            else for(var sound:sounds)battleAudio.enqueue(sound.name(),animation.started()+(compensate?
-                BattleSoundPlan.compensatedOffsetNanos(sound.offsetMs(),outputLead):(long)(sound.offsetMs()*1e6)),.55f);
+            long firstSoundLead=i==firstNewAnimation&&animation.started()==openingStart?
+                Math.max(outputLead,openingLead):outputLead;
+            if(sounds.isEmpty()){
+                double offset=0;
+                if(cue.kind()==MatchPresentation.Kind.COIN)offset=CoinAnimation.start(animation.coinIndex());
+                else if(animationQuality!=BattleAnimationEngine.Quality.OFF){
+                    offset=PokemonEntryAnimation.applies(cue)?PokemonEntryAnimation.contact(entryReveal(cue)):energyContactMs(animation);
+                    if(offset>0 && deviceLead>0){
+                        if(mixerRefresh<0)mixerRefresh=BattleAudio.mixerRefreshHz();
+                        firstSoundLead=BattleSoundPlan.contactLeadNanos(firstSoundLead,mixerRefresh);
+                    }
+                }
+                battleAudio.enqueue(BattleSoundPlan.event(cue,animation.type(),Objects.equals(cue.seat(),next.game().viewingSeat())),
+                    now,animation.started(),offset,firstSoundLead,deviceLead,.55f);
+            }else for(var sound:sounds)battleAudio.enqueue(sound.name(),now,animation.started(),sound.offsetMs(),
+                sound.offsetMs()==0?firstSoundLead:outputLead,deviceLead,.55f,true);
         }
+        // A confirmed opening cue can reach the mixer before the HUD is rebuilt.
+        // Later confirmed cues keep their individual deadlines in the same queue.
+        if(soundEnabled && client!=null && firstNewAnimation<animations.size())
+            battleAudio.tick();
         if(next.game().result()==null)resultStarted=0;
         else if(snapshot.game().result()==null)resultStarted=animations.stream().filter(a->a.cue().kind()==MatchPresentation.Kind.RESULT)
             .mapToLong(AnimatedCue::started).max().orElse(now);
@@ -677,12 +880,43 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
         }
         if (next.revision() != snapshot.revision() || seatChanged) flowPage = 0;
         if (!Objects.equals(EffectCardPage.identity(snapshot), EffectCardPage.identity(next)) || seatChanged) {
-            selectionPage = 0; effectCollapsed=false;
+            selectionPage = 0; cardGridScroll=0; draggingCardScrollbar=false; effectCollapsed=false;
             // A read-only pile must never cover the new authoritative payment/selection prompt.
             if (EffectCardPage.identity(next)!=null) {pileView=null;menuOpen=false;}
         }
         if (next.game().mulliganReveals().size() != snapshot.game().mulliganReveals().size()) mulliganPage = 0;
+        if(resync)resetTableEnvironment(next,now);
+        else {
+            var active=BattleTableEnvironment.changedActive(snapshot.game(),next.game(),cues);
+            if(active!=null){
+                long contact=now;
+                for(int i=firstNewAnimation;i<animations.size();i++){
+                    var a=animations.get(i);
+                    if(Objects.equals(a.cue().pokemon(),active.pokemonId())&&BattleTableEnvironment.activeChangeCue(a.cue())){
+                        double offset=animationDuration(a)/1e6;
+                        if(a.cue().kind()==MatchPresentation.Kind.EVOLVE){
+                            offset=BattleAnimationEngine.evolution().firstPositiveMs("landing.alpha",offset);
+                        } else if(SwitchAnimation.applies(a.cue()))offset=SwitchAnimation.LAND_MS;
+                        else if(RetreatAnimation.applies(a.cue()))offset=RetreatAnimation.LAND_MS;
+                        else if(PokemonEntryAnimation.applies(a.cue()))offset=PokemonEntryAnimation.contact(PokemonEntryAnimation.reveal(a.cue(),Objects.equals(a.cue().seat(),topSeat())));
+                        contact=Math.max(contact,a.started()+(long)(offset*1e6));
+                    }
+                }
+                tableEnvironment.select(active.pokemonType(),contact);
+            }
+        }
         snapshot = next; model = MatchRegionModel.from(next);
+        if(resync||next.game().result()!=null)benchExpansion.reset(benchSlots(bottomSeat()),benchSlots(topSeat()));
+        else {
+            long begin=now;
+            for(var a:animations){
+                long offset=a.cue().kind()==MatchPresentation.Kind.STADIUM
+                    ?(long)((a.cue().cardId()==null?StadiumAnimation.exitEnd(a.cue()):StadiumAnimation.LAND_MS)*1e6)
+                    :animationDuration(a);
+                begin=Math.max(begin,a.started()+offset);
+            }
+            benchExpansion.update(benchSlots(bottomSeat()),benchSlots(topSeat()),now,begin);
+        }
         if(battleInputLocked()){menuOpen=false;pileView=null;logOpen=false;}
         if (pileView != null && model.zones().stream().noneMatch(zone -> zone.id().equals(pileView.zoneId()))) pileView = null;
         clearAndInit();
@@ -691,24 +925,116 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
         for(var a:animations)if(a.cue()==cue)return StadiumAnimation.duration(cue,a.stadium()!=null);
         return StadiumAnimation.duration(cue,snapshot.game().stadium()!=null);
     }
-    private static void drawDefeatBanner(DrawContext c,int x,int y,int w,int h,double opacity){
+    private void resetTableEnvironment(MatchSession.Snapshot state,long now){
+        var cues=state.events()==null?List.<MatchPresentation.Cue>of():state.events().stream().map(dev.hua.ptcglive.engine.BattleEventJournal.Event::cue).toList();
+        var active=BattleTableEnvironment.changedActive(null,state.game(),cues);
+        tableEnvironment.reset(active==null?null:active.pokemonType(),now);
+    }
+    private void drawSeatPortrait(DrawContext c,UUID seat,int r,double opacity,int k){
+        if(snapshot.computer()!=null&&seat.equals(snapshot.computer().seat())){
+            int emblem=BattleEffects.alpha(0xFF9FB2CD,opacity);
+            double edge=r*.42,stroke=Math.max(2*k,r*.09);
+            BattleEffectMesh.ring(BattleEffects.mesh(c),0,0,edge,1,stroke,emblem);
+            BattleEffects.line(c,-edge,0,-r*.16,0,stroke,emblem);
+            BattleEffects.line(c,r*.16,0,edge,0,stroke,emblem);
+            BattleEffects.disc(c,0,0,Math.max(1,(int)(r*.18)),emblem);
+            BattleEffects.disc(c,0,0,Math.max(1,(int)(r*.09)),BattleEffects.alpha(0xFFDAE7F4,opacity));
+        }else if(!BattleAvatarShader.draw(c,seat,r,opacity))
+            CardPainter.playerHead(c,seat,-r*2/3,-r*2/3,4*r/3);
+    }
+    private void drawSeatResult(DrawContext c,PtcgLiveTableLayout layout,Rect area,MatchResult result,double elapsed){
+        int k=layout.ui();
+        boolean draw=result.winner()==null;
+        UUID opponentSeat=result.winner();
+        if(draw)for(var seat:snapshot.game().players())if(!seat.id().equals(snapshot.game().viewingSeat())){opponentSeat=seat.id();break;}
+        var matrices=c.getMatrices();
+        c.fillGradient(0,0,width,height,0xFFE9F0F6,0xFFDFEAF1);
+        double header=BattleMotion.out((elapsed-2.36)/.42);
+        if(header<=0)return;
+        matrices.push();matrices.translate(0,(header-1)*height*.26,0);
+        var mesh=BattleEffects.mesh(c);
+        mesh.vertex(0,0,draw?0xFFBCCBE0:0xFFF1A164);mesh.vertex(0,height*.16,draw?0xFFB1C1D9:0xFFEDA06E);
+        mesh.vertex(width,height*.027,draw?0xFF6D7B93:0xFFD96689);mesh.vertex(width,0,draw?0xFF6E7F96:0xFFDC6888);
+        int r=Math.max(8,(int)Math.round(height*.047)),cy=(int)Math.round(height*.10);
+        matrices.push();matrices.translate(width*.5,cy,0);
+        BattleEffects.disc(c,0,1,r+1,0x68758490);
+        if(opponentSeat!=null)drawSeatPortrait(c,opponentSeat,r,1,k);
+        matrices.pop();
+        if(opponentSeat!=null)BattleUi.fittedCenteredText(c,textRenderer,"对手  "+playerName(opponentSeat),width/2,cy+r+2*k,width/2,BattleUi.MUTED,k);
+        BattleUi.centeredText(c,textRenderer,draw?"平局":"落败",width/2,cy+r+13*k,BattleUi.INK,false,2*k);
+        int divider=Math.max(cy+r+33*k,(int)(height*.25));
+        c.fillGradient(0,divider,width,divider+3*k,0x18738491,0x00738491);
+        matrices.pop();
+
+        double body=BattleMotion.smooth((elapsed-2.93)/.52);
+        if(body<=0)return;
+        matrices.push();matrices.translate(0,(1-body)*height*.12,0);
+        if(lastViewedActive!=null&&width>=258*k){
+            int w=(int)Math.min(area.x()*.67,height*.255),h=(int)Math.round(w*1.395);
+            // The gold wreath frames the public card; the table does not award an MVP.
+            int cx=area.x()/2,cardY=(int)(height*.57);
+            boolean wreath=area.x()>w*1.75;
+            if(wreath){
+                int lx=area.x()/4;
+                double radius=Math.min(w*.32,lx*.78);
+                drawResultLaurel(c,lx,cardY,radius);
+                BattleUi.fittedCenteredText(c,textRenderer,"出战卡牌",lx,cardY-4*k,(int)(radius*1.75),0xFF897949,k);
+                cx=Math.min(area.x()-w/2-6*k,(int)(lx+radius+w*.44));
+            }
+            matrices.push();matrices.translate(cx,cardY,0);
+            matrices.multiply(net.minecraft.util.math.RotationAxis.POSITIVE_Z.rotationDegrees((float)(4.5+7*(1-body))));
+            BattleUi.card(c,textRenderer,artwork.get(lastViewedActive),name(lastViewedActive),-w/2,-h/2,w,h,CARD_BORDER);
+            matrices.pop();
+            if(!wreath)BattleUi.centeredText(c,textRenderer,"出战卡牌",cx,cardY+h/2+6*k,0xFF796B4C,false,k);
+        }
+        BattleUi.panel(c,area,k);
+        int cx=area.x()+area.width()/2;
+        BattleUi.fittedCenteredText(c,textRenderer,resultText(result),cx,area.y()+12*k,area.width()-16*k,BattleUi.INK,k);
+        int own=0,opponent=0;
+        for(var seat:snapshot.game().players()){
+            if(seat.id().equals(snapshot.game().viewingSeat()))own=seat.prizeCount();else opponent=seat.prizeCount();
+        }
+        if(elapsed>=3.27){
+            BattleUi.centeredText(c,textRenderer,"第 "+snapshot.game().turnNumber()+" 回合",cx,area.y()+34*k,BattleUi.MUTED,false,k);
+            BattleUi.fittedCenteredText(c,textRenderer,"剩余奖赏卡   我方 "+own+"   对手 "+opponent,cx,area.y()+49*k,area.width()-16*k,BattleUi.MUTED,k);
+        }
+        if(!message.isBlank())BattleUi.fittedCenteredText(c,textRenderer,message,cx,area.y()+66*k,area.width()-16*k,NOTICE,k);
+        matrices.pop();
+    }
+    private static void drawResultLaurel(DrawContext c,int x,int y,double radius){
+        var mesh=BattleEffects.mesh(c);
+        BattleEffectMesh.arc(mesh,x,y,radius,.18,Math.PI-.36,Math.max(1,radius*.034),0xFFAB9F6C);
+        for(int i=0;i<8;i++){
+            double theta=.25+i*.17;
+            for(int side=-1;side<=1;side+=2){
+                double dx=side*Math.cos(theta),dy=Math.sin(theta);
+                double bx=x+radius*dx,by=y+radius*dy;
+                double tx=bx+radius*(dx*.22+side*dy*.16),ty=by+radius*(dy*.19-Math.abs(dx)*.21);
+                double px=(ty-by)*.24,py=(bx-tx)*.24;
+                mesh.vertex(bx,by,0xFFAB9C62);mesh.vertex((bx+tx)*.5-px,(by+ty)*.5-py,0xFFD4C98E);
+                mesh.vertex(tx,ty,0xFFF0DEA0);mesh.vertex((bx+tx)*.5+px,(by+ty)*.5+py,0xFFB8A962);
+            }
+        }
+    }
+    private static void drawSettlementBanner(DrawContext c,int x,int y,int w,int h,double opacity,int leftColor,int rightColor){
         if(w<h||h<2||opacity<=0)return;
         int r=h/2;
         var matrices=c.getMatrices();
         matrices.push();
         matrices.translate(x+w,y,0);
         matrices.multiply(net.minecraft.util.math.RotationAxis.POSITIVE_Z.rotationDegrees(90));
-        int orange=BattleEffects.alpha(0xFFFF9851,opacity),coral=BattleEffects.alpha(0xFFEB515D,opacity);
-        c.fillGradient(0,r,h,w-r,coral,orange);
+        int left=BattleEffects.alpha(leftColor,opacity),right=BattleEffects.alpha(rightColor,opacity);
+        c.fillGradient(0,r,h,w-r,right,left);
         for(int i=0;i<r;i++){
             double d=r-i-.5;
             int inset=(int)Math.round(r-Math.sqrt(r*r-d*d));
-            c.fill(inset,i,h-inset,i+1,coral);
-            c.fill(inset,w-i-1,h-inset,w-i,orange);
+            c.fill(inset,i,h-inset,i+1,right);
+            c.fill(inset,w-i-1,h-inset,w-i,left);
         }
         matrices.pop();
     }
     private long eventSpacing(MatchPresentation.Cue cue,EnergyType visualType,String sourceCard,String moveType) {
+        if(clearsStatus(cue)||positionalStatus(cue)!=null)return displayDuration(cue);
         if(checkupDamage(cue))return displayDuration(cue);
         if(cue.kind()==MatchPresentation.Kind.LOST)return LostZoneAnimation.DURATION_NS;
         if(cue.kind()==MatchPresentation.Kind.DISCARD)return DiscardAnimation.DURATION_NS;
@@ -749,16 +1075,23 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
         ClientPlayNetworking.send(new MatchIntentPayload(matchId().toString(), seat(), Math.toIntExact(snapshot.revision()), -1));
     }
     private void submit(int option) {
+        submit(option,null);
+    }
+    private void submit(int option,CopyAttackPanel.Tap tap) {
         if(battleInputLocked())return;
         if(disconnected){message="对局连接已结束，请重新打开卡桌。";return;}
         if(awaitingServer){message="已发送操作，请等待服务器回复，不要重复点击。";return;}
-        awaitingServer=true;sentAt=System.nanoTime();message="正在等待服务器确认……";
-        ClientPlayNetworking.send(new MatchIntentPayload(matchId().toString(), seat(), Math.toIntExact(snapshot.revision()), option));
+        copyTap=tap;awaitingServer=true;sentAt=System.nanoTime();message="正在等待服务器确认……";
+        intentSender.accept(new MatchIntentPayload(matchId().toString(), seat(), Math.toIntExact(snapshot.revision()), option));
     }
     private String seat() { return snapshot.game().viewingSeat() == null ? "" : snapshot.game().viewingSeat().toString(); }
     private PtcgLiveTableLayout layout() {
-        if (cachedLayout == null || cachedLayout.screenWidth() != width || cachedLayout.screenHeight() != height)
-            cachedLayout = PtcgLiveTableLayout.forScreen(width, height);
+        int own=benchSlots(bottomSeat()),opponent=benchSlots(topSeat());
+        double shownOwn=benchExpansion.sample(false,frameNow),shownOpponent=benchExpansion.sample(true,frameNow);
+        if (cachedLayout == null || cachedLayout.screenWidth() != width || cachedLayout.screenHeight() != height
+            ||cachedLayout.ownBenchSlots()!=own||cachedLayout.opponentBenchSlots()!=opponent
+            ||cachedLayout.ownBenchPresentation()!=shownOwn||cachedLayout.opponentBenchPresentation()!=shownOpponent)
+            cachedLayout = PtcgLiveTableLayout.forScreen(width,height,own,opponent).withBenchPresentation(shownOwn,shownOpponent);
         return cachedLayout;
     }
     private Optional<MatchSession.Option> option(String label) {
@@ -831,18 +1164,22 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
                 <=DrawCardAnimation.arrival(e.getKey().cue(),true,i))return true;
         return false;
     }
+    /** Reserve the final opening slots so every arriving card lands once, without recentering its predecessors. */
+    private List<MatchRegionModel.Card> openingHandSlots(){
+        UUID own=snapshot.game().viewingSeat();
+        for(var cue:drawnCards.keySet())
+            if(DrawCardAnimation.deal(cue.cue())&&Objects.equals(cue.cue().seat(),own))
+                return zone(own,":hand").cards();
+        return List.of();
+    }
     /** 悬停的手牌：已经升起的那张只要鼠标还在它整张卡上就保持升起，避免上下抖动。 */
     private int handIndexAt(double x, double y, PtcgLiveTableLayout layout) {
         var cards = handCards();
         if (cards.isEmpty() || dragging != null || draggingCounter) return -1;
-        var row = layout.handRow(cards.size());
         if (hoveredHand >= 0 && hoveredHand < cards.size()) {
-            int left = row.x(hoveredHand);
-            if (x >= left && x < left + layout.activeWidth() && y >= layout.handRaisedY()
-                && y < layout.handRaisedY() + layout.activeHeight()) return hoveredHand;
+            if(layout.handContains(layout.handSlot(hoveredHand,cards.size(),true),x,y))return hoveredHand;
         }
-        if (y < layout.handY() || y >= layout.handY() + layout.activeHeight()) return -1;
-        for (int i = cards.size() - 1; i >= 0; i--) if (x >= row.x(i) && x < row.x(i) + layout.activeWidth()) return i;
+        for(int i=cards.size()-1;i>=0;i--)if(layout.handContains(layout.handSlot(i,cards.size(),false),x,y))return i;
         return -1;
     }
     /** 桌面上的卡（不含弹层），按绘制顺序：后面的盖住前面的。 */
@@ -857,12 +1194,46 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
             var r=StadiumAnimation.partSlot(layout,stadium.size(),i);
             result.add(new Placed(stadium.get(i),r.x(),r.y(),r.width(),r.height()));
         }
-        var hand = handCards(); var row = layout.handRow(hand.size());
+        var hand = handCards(); var openingSlots=openingHandSlots();
+        int slotCount=openingSlots.isEmpty()?hand.size():openingSlots.size();
         if(selectionOverlay()&&!finitePresentationLocked())return result;
-        for (int i = 0; i < hand.size(); i++)
-            if (i != hoveredHand) result.add(new Placed(hand.get(i), row.x(i), layout.handY(), layout.activeWidth(), layout.activeHeight()));
-        if (hoveredHand >= 0 && hoveredHand < hand.size())
-            result.add(new Placed(hand.get(hoveredHand), row.x(hoveredHand), layout.handRaisedY(), layout.activeWidth(), layout.activeHeight()));
+        List<MatchRegionModel.Card> finalRow=List.of();
+        double insertion=0;
+        for(var entry:drawnCards.entrySet()){
+            var animation=entry.getKey();
+            if(DrawCardAnimation.deal(animation.cue())||snapshot.game().effectAttachment()!=null)continue;
+            var cards=entry.getValue();
+            double elapsed=(presentationClock.now()-animation.started())/1e6;
+            for(int i=0;i<cards.size();i++){
+                double ms=elapsed-DrawCardAnimation.launchMs(animation.cue(),true,i);
+                if(ms>DrawCardAnimation.REVEAL_MS)continue;
+                insertion=DrawCardAnimation.insertion(ms,cards.size());
+                if(insertion>0){
+                    var visible=drawHandPage(animation,i);
+                    String arriving="hand:"+cards.get(i).instanceId();
+                    if(visible.stream().anyMatch(c->c.key().equals(arriving)))finalRow=visible;
+                }
+                break;
+            }
+            if(!finalRow.isEmpty())break;
+        }
+        for (int i = 0; i < hand.size(); i++){
+            int slot=openingSlots.isEmpty()?i:openingSlots.indexOf(hand.get(i));
+            var r=layout.handSlot(slot<0?i:slot,slotCount,false);
+            if(!finalRow.isEmpty()){
+                int dest=finalRow.indexOf(hand.get(i));
+                if(dest>=0){
+                    var end=layout.handSlot(dest,finalRow.size(),false);
+                    r=new Rect(between(r.x(),end.x(),insertion),r.y(),r.width(),r.height());
+                }
+            }
+            if (i != hoveredHand) result.add(new Placed(hand.get(i),r.x(),r.y(),r.width(),r.height()));
+        }
+        if (hoveredHand >= 0 && hoveredHand < hand.size()){
+            int slot=openingSlots.isEmpty()?hoveredHand:openingSlots.indexOf(hand.get(hoveredHand));
+            var r=layout.handSlot(slot<0?hoveredHand:slot,slotCount,true);
+            result.add(new Placed(hand.get(hoveredHand),r.x(),r.y(),r.width(),r.height()));
+        }
         return result;
     }
     private boolean tableMode(){return perspective&&PocketTableRenderer.ready();}
@@ -875,7 +1246,7 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
         }
         return cachedCamera;
     }
-    private PtcgLiveTableLayout previousLayout(AnimatedCue a){return PtcgLiveTableLayout.forScreen(Math.max(320,a.previousWidth()),Math.max(240,a.previousHeight()));}
+    private PtcgLiveTableLayout previousLayout(AnimatedCue a){return a.previousLayout()!=null?a.previousLayout():PtcgLiveTableLayout.forScreen(Math.max(320,a.previousWidth()),Math.max(240,a.previousHeight()));}
     private Rect tableRect(Rect logical){return tableMode()?camera().bounds(camera().card(logical,layout())):logical;}
     private boolean tableContains(Rect logical,double x,double y){return tableMode()?Double.isFinite(camera().card(logical,layout()).intersect(camera().ray(x,y))):logical.contains(x,y);}
     private Placed projected(Placed p){if(!tableMode()||!onTable(p.card()))return p;var r=camera().bounds(tablePose(p,true));return new Placed(p.card(),r.x(),r.y(),r.width(),r.height());}
@@ -887,6 +1258,7 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
             double dx=(p.x()+p.width()/2.-slot.x()-slot.width()/2.)/layout().benchWidth()*camera().cardWidth;
             pose=new PocketTableCamera.Pose(anchor.x()+dx,anchor.y(),anchor.z(),pose.width(),pose.height(),0,0);
         }
+        hover=hover*hover*(3-2*hover);
         pose=pose.move(0,hover*.12,0).angles(hover*8,0);
         if(!p.card().key().startsWith("field:"))return pose;
         UUID id=UUID.fromString(p.card().key().substring(6));
@@ -906,7 +1278,7 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
                 return new PocketTableCamera.Pose(old.x()+(pose.x()-old.x())*t,.025+Math.sin(Math.PI*t)*.45,old.z()+(pose.z()-old.z())*t,
                     old.width()+(pose.width()-old.width())*t,old.height()+(pose.height()-old.height())*t,Math.sin(Math.PI*t)*12,0);
             }
-            if(kind==MatchPresentation.Kind.ATTACK&&elapsed>=0&&elapsed<attackContact(a)+attackRecovery(a)&&!a.cue().text().contains("攻击失败")){
+            if(animationQuality!=BattleAnimationEngine.Quality.OFF&&kind==MatchPresentation.Kind.ATTACK&&elapsed>=0&&elapsed<attackContact(a)+attackRecovery(a)&&!a.cue().text().contains("攻击失败")){
                 var definition=attackAnimation(a);double ms=BattleAnimationEngine.attackTime(definition,elapsed,attackContact(a));
                 double lift=BattleAnimationEngine.value(definition,"card.lift",ms,BattleMotion.attack(elapsed,attackContact(a)));
                 double direction=Objects.equals(a.cue().seat(),bottomSeat())?-1:1;
@@ -915,7 +1287,7 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
                     .scale(BattleAnimationEngine.value(definition,"card.scale",ms,1+Math.max(0,lift)*.045))
                     .angles(pose.tilt(),-direction*BattleAnimationEngine.value(definition,"card.rotation",ms,lift*2.5));
             }
-            if(visual&&shakeEnabled&&kind==MatchPresentation.Kind.DAMAGE&&a.cue().text().startsWith("招式伤害·")&&elapsed>=0&&elapsed<.38){
+            if(visual&&shakeEnabled&&animationQuality!=BattleAnimationEngine.Quality.OFF&&kind==MatchPresentation.Kind.DAMAGE&&a.cue().text().startsWith("招式伤害·")&&elapsed>=0&&elapsed<.38){
                 double recoil=a.type()==EnergyType.LIGHTNING?attackAnimation(a).electric().shake(elapsed*1000):BattleMotion.recoil(elapsed);
                 pose=pose.move(recoil*.045,0,0);
             }
@@ -928,13 +1300,14 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
         if(key!=null)tableHover.putIfAbsent(key,0.);
         for(var it=tableHover.entrySet().iterator();it.hasNext();){var e=it.next();double value=Math.clamp(e.getValue()+(e.getKey().equals(key)?1:-1)*dt/ .12,0,1);if(value==0&& !e.getKey().equals(key))it.remove();else e.setValue(value);}
     }
-    private boolean tableCardVisible(MatchRegionModel.Card card){
+    boolean tableCardVisible(MatchRegionModel.Card card){
+        if(attackCardRaised(card))return false;
         if(card.key().startsWith("stadium:"))return animations.stream().noneMatch(a->a.cue().kind()==MatchPresentation.Kind.STADIUM&&!animationExpired(a,frameNow));
         if(!card.key().startsWith("field:"))return true;
         UUID id=UUID.fromString(card.key().substring(6));
         for(var a:animations)if(id.equals(a.cue().pokemon())){
             var kind=a.cue().kind();double e=animationElapsed(a,frameNow);
-            if(kind==MatchPresentation.Kind.ABILITY&&e>=0&&e*1000<AbilityAnimation.LAND_MS)return false;
+            if(kind==MatchPresentation.Kind.ABILITY&&e>=0&&e*1000<AbilityAnimation.SOURCE_END_MS)return false;
             if(SwitchAnimation.applies(a.cue())&&SwitchAnimation.incoming(a.cue())&&e>=0&&e*1000<SwitchAnimation.LAND_MS)return false;
             if(kind==MatchPresentation.Kind.EVOLVE&&animationQuality!=BattleAnimationEngine.Quality.OFF&&e<BattleAnimationEngine.evolution().impactMs/1000)return false;
             if(kind==MatchPresentation.Kind.DEVOLVE&&e<DevolutionAnimation.LAND_MS/1000)return false;
@@ -942,8 +1315,22 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
         }
         return true;
     }
+    private boolean attackCardRaised(MatchRegionModel.Card card){
+        if(animationQuality==BattleAnimationEngine.Quality.OFF)return false;
+        if(currentOverlay()!=null||cardPanel!=null||popup!=null||pileView!=null||menuOpen)return false;
+        for(var a:animations)if(a.cue().kind()==MatchPresentation.Kind.ATTACK
+            &&card.key().equals("field:"+a.cue().pokemon())&&!a.cue().text().contains("攻击失败")){
+            var definition=attackAnimation(a);
+            if(definition!=null&&definition.timeline().sample("reveal.scale",
+                BattleAnimationEngine.attackTime(definition,(frameNow-a.started())/1e9,attackContact(a)),0)>=.01)return true;
+        }
+        return false;
+    }
     private PocketTableCamera.Pose prizePose(boolean opponent,int index){
-        var l=layout();return camera().card(new Rect(l.prizeX()+index*l.prizeFan(),l.benchY(opponent),l.benchWidth(),l.benchHeight()),l).move(0,index*.003,0);
+        var l=layout();var owner=player(opponent?topSeat():bottomSeat());
+        int layers=owner==null?0:owner.prizeCount();
+        var pose=camera().card(l.pileSlot(l.prizeX()+index*l.prizeFan(),opponent),l).move(0,(layers-index)*.003,0);
+        return pose;
     }
     private boolean prizeContains(boolean opponent,double x,double y){
         var p=player(opponent?topSeat():bottomSeat());if(p==null)return false;var ray=camera().ray(x,y);
@@ -957,40 +1344,57 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
         }
         return -1;
     }
-    private void drawPerspectiveTable(DrawContext c){
+    private void drawPerspectiveTable(DrawContext c,int mouseX,int mouseY){
         var cam=camera();var l=layout();
-        var own=player(bottomSeat());var opponentPlayer=player(topSeat());
-        tableEnvironment.update(own==null||own.active()==null?null:own.active().pokemonType(),
-            opponentPlayer==null||opponentPlayer.active()==null?null:opponentPlayer.active().pokemonType(),System.nanoTime());
-        PocketTableRenderer.begin(c,cam,tableEnvironment,frameNow/1e9,animationQuality);
+        PocketTableRenderer.begin(c,cam,tableEnvironment,frameNow/1e9,animationQuality,selectionShadeAmount());
         try{
             PocketTableRenderer.table(cam);
-            drawTurnTiles(c,cam);
+            if(!l.live())drawTurnTiles(c,cam);
             for(boolean opponent:new boolean[]{true,false}){
                 var seat=opponent?topSeat():bottomSeat();var p=player(seat);if(p==null)continue;
                 int y=l.benchY(opponent);
-                for(int i=0;i<5;i++)PocketTableRenderer.slot(cam.card(new Rect(l.benchX(i),y,l.benchWidth(),l.benchHeight()),l),0xFFFFFFFF);
-                PocketTableRenderer.slot(cam.card(new Rect(l.activeX(),l.activeY(opponent),l.activeWidth(),l.activeHeight()),l),0xFFFFFFFF);
-                for(int x:new int[]{l.deckX(),l.discardX(),l.lostX(),l.prizeX()})PocketTableRenderer.slot(cam.card(cardRect(l,x,opponent),l),0xFFFFFFFF);
-                if(p.deckSize()+pendingDealCards(seat,false)>0){
-                    var deck=cam.card(cardRect(l,l.deckX(),opponent),l);double ms=shuffleMs(seat);
-                    if(ms<0)PocketTableRenderer.card(deck,null,CARD_BORDER,1);
-                    else for(int layer=0;layer<ShuffleAnimation.LAYERS;layer++)PocketTableRenderer.card(ShuffleAnimation.pose(deck,ms,layer),null,CARD_BORDER,1);
+                int trayTint=opponent?0xFFE76C70:0xFF6695E8;
+                PocketTableRenderer.tray(cam.tray(l.benchTray(opponent),l),trayTint);
+                PocketTableRenderer.tray(cam.tray(l.prizeTray(opponent),l),trayTint);
+                PocketTableRenderer.tray(cam.tray(l.pileTray(opponent),l),trayTint);
+                if(!l.live())PocketTableRenderer.tray(cam.tray(l.lostTray(opponent),l),trayTint);
+                boolean legalBench=!opponent&&dragging!=null&&!zoneOptions(dragging,DropZone.OWN_BENCH).isEmpty();
+                for(int i=0;i<benchSlots(seat);i++){
+                    var r=l.benchSlot(i,benchSlots(seat),opponent);var pose=cam.card(r,l);
+                    boolean empty=legalBench&&i>=p.bench().size();
+                    if(!l.live())PocketTableRenderer.slot(pose,empty?BattleSceneEffects.CYAN:0xFFFFFFFF);
+                    if(empty)PocketTableRenderer.dropTarget(pose,tableContains(r,mouseX,mouseY),BattleMotion.out((frameNow-dragStarted)/120e6));
                 }
-                for(int i=0;i<p.prizeCount();i++)PocketTableRenderer.card(prizePose(opponent,i),null,hasPrizeOptions()&&!opponent?ACCENT:CARD_BORDER,1);
+                PocketTableRenderer.slot(cam.card(l.activeCard(opponent),l),0xFFFFFFFF);
+                for(int x:new int[]{l.deckX(),l.discardX(),l.lostX(),l.prizeX()})
+                    if(!l.live()||x!=l.lostX())PocketTableRenderer.slot(cam.card(cardRect(l,x,opponent),l),0xFFFFFFFF);
+                if(p.deckSize()+pendingDealCards(seat,false)>0){
+                    var deck=cam.card(cardRect(l,l.deckX(),opponent),l);
+                    double ms=shuffleMs(seat);
+                    PocketTableRenderer.card(deck,null,CARD_BORDER,1);
+                    if(ms>=0){
+                        var bounds=cam.bounds(deck);
+                        int direction=ShuffleAnimation.verticalDirection(bounds.y(),bounds.height());
+                        for(int layer=1;layer<ShuffleAnimation.LAYERS;layer++){
+                            double lift=ShuffleAnimation.lift(ms,layer);
+                            if(lift>0)PocketTableRenderer.card(ShuffleAnimation.pose(cam,deck,lift,direction,bounds.height()),null,CARD_BORDER,1);
+                        }
+                    }
+                }
+                for(int i=p.prizeCount()-1;i>=0;i--)PocketTableRenderer.card(prizePose(opponent,i),null,hasPrizeOptions()&&!opponent?ACCENT:CARD_BORDER,1);
                 var visibleDiscard=visibleToolDiscard(p.discard(),seat);
                 var discardPose=cam.card(cardRect(l,l.discardX(),opponent),l);
-                if(opponent)discardPose=discardPose.angles(discardPose.tilt(),180);
                 if(!visibleDiscard.isEmpty())PocketTableRenderer.card(discardPose,artwork.get(visibleDiscard.getLast().definitionId()),CARD_BORDER,1);
                 if(animationQuality!=BattleAnimationEngine.Quality.OFF)for(var a:animations)if(toolDiscard(a)&&seat.equals(toolPileSeat(a.cue()))){
                     double ms=animationElapsed(a,frameNow)*1000;
                     if(ms>=ToolAttachmentAnimation.discardStart()&&ms<ToolAttachmentAnimation.discardEnd())
-                        PocketTableRenderer.card(ToolAttachmentAnimation.discardPose(discardPose,ms),artwork.get(a.cue().cardId()),CARD_BORDER,1);
+                        PocketTableRenderer.card(ToolAttachmentAnimation.discardPose(cam,discardPose,ms),artwork.get(a.cue().cardId()),CARD_BORDER,1);
                 }
                 var visibleLost=visibleToolLost(p.lostZone(),seat);
-                if(!visibleLost.isEmpty())PocketTableRenderer.card(cam.card(cardRect(l,l.lostX(),opponent),l),artwork.get(visibleLost.getLast().definitionId()),CARD_BORDER,1);
+                if(l.live())PocketTableRenderer.lostPortal(cam.card(cardRect(l,l.lostX(),opponent),l),!visibleLost.isEmpty());
+                else if(!visibleLost.isEmpty())PocketTableRenderer.card(cam.card(cardRect(l,l.lostX(),opponent),l),artwork.get(visibleLost.getLast().definitionId()),CARD_BORDER,1);
             }
-            PocketTableRenderer.slot(cam.card(new Rect(l.stadiumX(),l.stadiumY(),l.benchWidth(),l.benchHeight()),l),0xFFFFFFFF);
+            if(!l.live()||dragging!=null)PocketTableRenderer.slot(cam.card(l.stadiumCard(),l),0xFFFFFFFF);
             for(var p:logicalPlacements()){
                 if(!onTable(p.card())||dragging!=null&&dragging.key().equals(p.card().key())||cardPanel!=null&&cardPanel.card.key().equals(p.card().key()))continue;
                 var pose=tablePose(p,true);
@@ -1002,17 +1406,18 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
                     continue;
                 }
                 var pokemon=fieldPokemon(p.card());
-                if(pokemon.isPresent()){
-                    var energy=pokemon.get().attachedEnergyCardIds();
+                if(pokemon.isPresent()&&!(l.live()&&p.card().detailZh().startsWith("备战"))){
+                    var energy=displayedEnergies(pokemon.get());
+                    int visible=visibleEnergyCount(pokemon.get(),energy.size(),frameNow);
                     // Bounded visible stack, all counts and names remain in the HUD/inspection.
-                    for(int i=Math.min(3,energy.size())-1;i>=0;i--)PocketTableRenderer.card(pose.move((i+1)*.06,-.004*(i+1),.07*(i+1)),artwork.get(energy.get(i)),CARD_BORDER,1);
+                    for(int i=Math.min(3,visible)-1;i>=0;i--)PocketTableRenderer.card(pose.move((i+1)*.06,-.004*(i+1),.07*(i+1)),artwork.get(energy.get(i)),CARD_BORDER,1);
                 }
                 int border=borderColor(p.card());
                 double hover=tableHover.getOrDefault(p.card().key(),0.);
-                boolean marked=border==SELECTED||border==ACCENT;
-                if(animationQuality!=BattleAnimationEngine.Quality.OFF&&(marked||hover>0)){
-                    int tint=border==SELECTED?0xFFA4F6D4:BattleSceneEffects.CYAN;
-                    PocketTableRenderer.focus(pose,BattleEffects.alpha(tint,marked?.85:.65*hover));
+                double focus=cardFocusAnimation.opacity(p.card().key(),0);
+                if(animationQuality!=BattleAnimationEngine.Quality.OFF&&(focus>0||hover>0)){
+                    int tint=cardFocusAnimation.color(p.card().key(),BattleSceneEffects.WHITE);
+                    PocketTableRenderer.focus(pose,BattleEffects.alpha(tint,Math.max(focus,.65*hover)));
                 }
                 boolean dim=(dragging!=null||selectedSource!=null)&&border==CARD_BORDER;
                 PocketTableRenderer.card(pose,artwork.get(p.card().definitionId()),border,1,dim?0xBBC4CC:0xFFFFFF);
@@ -1031,18 +1436,34 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
             tableLabel(c,cardRect(l,l.deckX(),opponent),"牌库 "+(p.deckSize()+pendingDealCards(p.id(),false)));
             tableLabel(c,cardRect(l,l.discardX(),opponent),"弃牌 "+visibleToolDiscard(p.discard(),p.id()).size());
             tableLabel(c,cardRect(l,l.lostX(),opponent),"放逐 "+visibleToolLost(p.lostZone(),p.id()).size());
-            tableLabel(c,cardRect(l,l.prizeX(),opponent),"奖赏 "+p.prizeCount());
+            tableLabel(c,l.live()?l.prizeTray(opponent):cardRect(l,l.prizeX(),opponent),"奖赏 "+p.prizeCount());
         }
-        tableLabel(c,new Rect(l.stadiumX(),l.stadiumY(),l.benchWidth(),l.benchHeight()),"场地");
+        if(!l.live()||dragging!=null||!zone("stadium").cards().isEmpty())
+            tableLabel(c,l.stadiumCard(),"场地");
     }
     private void tableLabel(DrawContext c,Rect logical,String title){
         var r=tableRect(logical);int y=r.bottom()+2;
+        if(layout().live()&&(title.startsWith("奖赏 ")||title.startsWith("牌库 ")||title.startsWith("弃牌 "))){
+            BattleUi.liveCount(c,textRenderer,title.substring(title.lastIndexOf(' ')+1),r.right(),y,layout().ui());return;
+        }
         if(camera().portrait){
             y=r.bottom()-textRenderer.fontHeight-2;
             int half=textRenderer.getWidth(title)/2+3;
             c.fill(midX(r)-half,y-1,midX(r)+half,y+textRenderer.fontHeight+1,0xD5223040);
+            BattleUi.centeredText(c,textRenderer,title,midX(r),y,0xFFF2F7FF,true,1);
+            return;
         }
-        BattleUi.centeredText(c,textRenderer,title,midX(r),y,0xFFF2F7FF,true,1);
+        int room=Math.max(1,r.width()-4);
+        var lines=textRenderer.getWidth(BattleUi.label(title))>room?title.split(" ",2):new String[]{title};
+        int widest=0;for(String line:lines)widest=Math.max(widest,textRenderer.getWidth(BattleUi.label(line)));
+        float scale=Math.min(1,room/(float)Math.max(1,widest));
+        if(layout().live()&&logical.y()>=layout().ownBenchY())y=r.y()-2-(int)Math.ceil(lines.length*10*scale);
+        c.getMatrices().push();c.getMatrices().translate(midX(r),y,0);c.getMatrices().scale(scale,scale,1);
+        try{for(int row=0;row<lines.length;row++){
+            int baseline=row*10;
+            BattleUi.liveLabel(c,textRenderer,lines[row],0,baseline,Math.max(1,widest),1);
+        }}
+        finally{c.getMatrices().pop();}
     }
     private boolean inspectTableCard(MatchRegionModel.Card card){
         if(currentOverlay()!=null)return true;
@@ -1073,16 +1494,20 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
         BattleUi.text(c,textRenderer,"俯角、高度、距离联动",r.x()+6,r.bottom()-13,TEXT_DIM,false,1);
     }
 
+    private int benchSlots(UUID seat) {
+        var player=player(seat);
+        // Keep overflow choices visible until their authoritative discards have resolved.
+        return Math.max(player==null?5:player.benchCapacity(),zone(seat,":bench").cards().size());
+    }
     private void addField(List<Placed> result, UUID seat, boolean opponent, PtcgLiveTableLayout layout) {
-        var bench = zone(seat, ":bench").cards(); int y = layout.benchY(opponent), count = bench.size();
-        // 五格以内各占一格；场地卡让备战区变大时在托盘里互相压住，一只都不藏。
-        int step = count <= 5 ? layout.benchWidth() + layout.slotGap()
-            : Math.max(2, (layout.trayWidth() - 2 * layout.pad() - layout.benchWidth()) / (count - 1));
-        for (int i = 0; i < count; i++)
-            result.add(new Placed(bench.get(i), layout.trayX() + layout.pad() + i * step, y, layout.benchWidth(), layout.benchHeight()));
+        var bench = zone(seat, ":bench").cards();
+        for (int i = 0; i < bench.size(); i++) {
+            var r=layout.benchCard(i,benchSlots(seat),bench.size(),opponent);
+            result.add(new Placed(bench.get(i),r.x(),r.y(),r.width(),r.height()));
+        }
         var active = zone(seat, ":active").cards();
         if (!active.isEmpty())
-            result.add(new Placed(active.getFirst(), layout.activeX(), layout.activeY(opponent), layout.activeWidth(), layout.activeHeight()));
+            { var r=layout.activeCard(opponent); result.add(new Placed(active.getFirst(),r.x(),r.y(),r.width(),r.height())); }
     }
     private Overlay currentOverlay() { return pileView != null ? pileOverlay() : overlay(); }
     private List<Placed> overlayPlacements(Overlay content) {
@@ -1096,10 +1521,15 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
             int h=Math.round(height*.54f),w=Math.round(h*CARD_ASPECT);
             return List.of(new Placed(content.cards().getFirst(),(width-w)/2,Math.round(height*.16f),w,h));
         }
-        var grid = grid(layout(), content.cards().size(), content.kind() != OverlayKind.PILE);
+        var grid = grid(layout(), content.cards().size(), !scrollingCards() && content.kind() != OverlayKind.PILE);
         var result = new ArrayList<Placed>();
-        for (int i = 0; i < content.cards().size(); i++)
-            result.add(new Placed(content.cards().get(i), grid.cardX(i), grid.cardY(i), grid.cardWidth(), grid.cardHeight()));
+        var band=overlayBand(layout());
+        if(scrollingCards())cardGridScroll=Math.clamp(cardGridScroll,0,cardGridMaxScroll(content));
+        for (int i = 0; i < content.cards().size(); i++) {
+            int y=grid.cardY(i)-(scrollingCards()?(int)Math.round(cardGridScroll):0);
+            if(scrollingCards()&&(y+grid.cardHeight()<=band.y()||y>=band.bottom()))continue;
+            result.add(new Placed(content.cards().get(i), grid.cardX(i), y, grid.cardWidth(), grid.cardHeight()));
+        }
         return result;
     }
     /** 鼠标下最上面的卡；弹层打开时，弹层范围里只认弹层的卡。 */
@@ -1107,16 +1537,19 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
         var content = currentOverlay();
         if (content != null && overlayArea(layout()).contains(x, y)) {
             if(selectionOverlay())for(var placed:selectedPlacements())if(placed.contains(x,y))return placed;
+            if(scrollingCards()&&!overlayBand(layout()).contains(x,y))return null;
             var cards = overlayPlacements(content);
             for (int i = cards.size() - 1; i >= 0; i--) if (cards.get(i).contains(x, y)) return cards.get(i);
             return null;
         }
+        if(content!=null&&cardSheetOpen())return null;
         var board = logicalPlacements();
         Placed closest=null;double closestDistance=Double.POSITIVE_INFINITY;
         var ray=tableMode()?camera().ray(x,y):null;
         for (int i = board.size() - 1; i >= 0; i--) {
             var p=board.get(i);
-            if(!tableMode()||!onTable(p.card())){if(p.contains(x,y))return p;}
+            if(p.card().key().startsWith("hand:")){if(layout().handContains(rect(p),x,y))return p;}
+            else if(!tableMode()||!onTable(p.card())){if(p.contains(x,y))return p;}
             else {
                 double distance=tablePose(p,false).intersect(ray);
                 if(distance<closestDistance-1e-5){closest=p;closestDistance=distance;}
@@ -1149,7 +1582,7 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
                 (selection.minimum()==selection.maximum()?"恰好 "+selection.minimum():"最少 "+selection.minimum()+" / 最多 "+selection.maximum())
                     +" 张 · 已选 "+selection.selected().size()+(selection.minimum()==0?" · 可以不选":"")
                     +(snapshot.options().stream().anyMatch(o->o.enabled()&&(o.labelZh().startsWith("确认选牌")||o.labelZh().startsWith("确认撤退")))?" · 可以确认":" · 尚未满足数量／能量要求")+" · 标号为选择顺序",
-                page.cards(), page.page(), page.pages());
+                model.zone("effect-selection").cards(), 0, 1);
         }
         if (game.phase() == MatchPhase.MULLIGAN_REVEAL && !game.mulliganReveals().isEmpty()) {
             var cards = new ArrayList<MatchRegionModel.Card>();
@@ -1185,22 +1618,28 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
         if (pileView == null) return null;
         var cards = new ArrayList<>(zone(pileView.zoneId()).cards());
         Collections.reverse(cards);
-        int per = Math.max(1, grid(layout(), 1000, false).capacity()), pages = Math.max(1, (cards.size() + per - 1) / per);
-        pilePage = Math.max(0, Math.min(pilePage, pages - 1));
-        return new Overlay(OverlayKind.PILE, pileView.titleZh() + " · " + cards.size() + " 张", "只读 · 最上面的牌在最前 · 右键看大图",
-            cards.subList(pilePage * per, Math.min(cards.size(), pilePage * per + per)), pilePage, pages);
+        return new Overlay(OverlayKind.PILE, pileView.titleZh() + " · " + cards.size() + " 张", "只读 · 上下滚动 · 最上面的牌在最前 · 右键看大图", cards, 0, 1);
     }
     /** 弹层中间放卡的区域：上面两行字，下面一排按钮，左右各留翻页箭头的位置。 */
     private Rect overlayBand(PtcgLiveTableLayout layout) {
         if(selectionOverlay())return CardSelectionAnimation.candidates(width,height,layout.ui());
         var area = overlayArea(layout); int k = layout.ui(), arrow = 24 * k;
-        int top = area.y() + 26 * k, bottom = area.bottom() - layout.buttonHeight() - 8 * k;
+        int top = area.y() + (pileView!=null?34:26) * k, bottom = area.bottom() - layout.buttonHeight() - 8 * k;
         return new Rect(area.x() + arrow, top, Math.max(10, area.width() - 2 * arrow), Math.max(10, bottom - top));
     }
     /** singleRow：检索／展示一行放下这一页；否则（查看牌堆）按卡大小铺成网格。 */
     private Grid grid(PtcgLiveTableLayout layout, int count, boolean singleRow) {
         var band = overlayBand(layout); int gap = Math.max(4, layout.slotGap() * 2);
-        int height = Math.min(singleRow&&publicRevealOverlay() ? Math.round(this.height*.65f) : singleRow ? Math.round(layout.activeHeight() * 1.3f) : layout.activeHeight(), band.height());
+        if(scrollingCards()){
+            int h=Math.max(24,Math.round(this.height*.25f)),w=Math.max(17,Math.round(h*CARD_ASPECT));
+            w=Math.min(w,band.width());h=Math.round(w/CARD_ASPECT);
+            int cols=Math.max(1,(band.width()+gap)/(w+gap));
+            int span=Math.min(Math.max(1,count),cols)*(w+gap)-gap;
+            int rows=Math.max(1,(count+cols-1)/cols);
+            int inset=selectionOverlay()&&rows==1?Math.max(2*layout.ui(),(band.height()-h)/2):2*layout.ui();
+            return new Grid(band.x()+(band.width()-span)/2,band.y()+inset,w,h,w+gap,h+gap,cols,rows);
+        }
+        int height = Math.min(singleRow&&publicRevealOverlay() ? Math.round(this.height*.60f) : singleRow ? Math.round(layout.activeHeight() * 1.3f) : layout.activeHeight(), band.height());
         int width = Math.max(10, Math.round(height * CARD_ASPECT));
         if (singleRow && count > 1 && count * width + (count - 1) * gap > band.width()) {
             width = Math.max(10, (band.width() - (count - 1) * gap) / count); height = Math.round(width / CARD_ASPECT);
@@ -1211,6 +1650,28 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
         int spanX = shownColumns * width + (shownColumns - 1) * gap, spanY = shownRows * height + (shownRows - 1) * gap;
         return new Grid(band.x() + (band.width() - spanX) / 2, band.y() + (band.height() - spanY) / 2,
             width, height, width + gap, height + gap, columns, rows);
+    }
+    private boolean scrollingCards(){return pileView!=null||selectionOverlay();}
+    private int cardGridMaxScroll(Overlay content){
+        var g=grid(layout(),content.cards().size(),false);var band=overlayBand(layout());
+        return Math.max(0,g.y()-band.y()+g.rows()*g.stepY()-(g.stepY()-g.cardHeight())+2*layout().ui()-band.height());
+    }
+    private Rect cardScrollbar(){var b=overlayBand(layout());return new Rect(b.right()+3*layout().ui(),b.y(),5*layout().ui(),b.height());}
+    private void drawCardGrid(DrawContext c,PtcgLiveTableLayout layout,Overlay content,List<Placed> cards){
+        var b=overlayBand(layout);c.enableScissor(b.x(),b.y(),b.right(),b.bottom());
+        for(var p:cards)drawCard(c,p,layout);
+        c.disableScissor();
+        int max=cardGridMaxScroll(content);if(max==0)return;
+        var bar=cardScrollbar();int thumb=Math.max(12*layout.ui(),bar.height()*bar.height()/(bar.height()+max));
+        int y=bar.y()+(int)Math.round((bar.height()-thumb)*cardGridScroll/max);
+        c.fill(bar.x(),bar.y(),bar.right(),bar.bottom(),0xFF233C50);
+        c.fill(bar.x(),y,bar.right(),y+thumb,0xFF54C9EF);
+    }
+    private void scrollCardGridTo(double y){
+        var content=currentOverlay();if(content==null)return;
+        var bar=cardScrollbar();int max=cardGridMaxScroll(content);
+        int thumb=Math.max(12*layout().ui(),bar.height()*bar.height()/(bar.height()+max));
+        cardGridScroll=Math.clamp((y-bar.y()-thumb/2.)/Math.max(1,bar.height()-thumb),0,1)*max;
     }
 
     // ================= 绘制 =================
@@ -1224,8 +1685,25 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
         ClientPlayNetworking.send(new MatchIntentPayload(matchId().toString(),seat(),Math.toIntExact(snapshot.revision()),MatchIntentPayload.PRESENTATION_FINISHED));
         acknowledgedPresentationRevision=snapshot.revision();
     }
+    private void updateSelectionShade(long now){
+        double dt=selectionShadeUpdated==0?0:Math.max(0,(now-selectionShadeUpdated)/1e9);
+        selectionShadeUpdated=now;
+        boolean selecting=(dragging!=null||selectedSource!=null)&&!presentationLocked&&cardPanel==null&&pileView==null&&!menuOpen;
+        selectionShade=Math.clamp(selectionShade+(selecting?1:-1)*dt/.12,0,1);
+    }
+    private float selectionShadeAmount(){return (float)(.34*selectionShade*selectionShade*(3-2*selectionShade));}
+    private void updateCardFocus(long now){
+        cardFocusAnimation.begin(now);
+        for(var placed:logicalPlacements()){
+            int border=borderColor(placed.card());
+            if(border==SELECTED||border==ACCENT)
+                cardFocusAnimation.mark(placed.card().key(),border==SELECTED?0xFFA4F6D4:BattleSceneEffects.WHITE);
+        }
+        cardFocusAnimation.end();
+    }
     @Override public void render(DrawContext context, int mouseX, int mouseY, float delta) {
-        frameNow=presentationClock.now();
+        frameNow=presentationClock.beginFrame();
+        if(copyTap!=null&&frameNow>=copyTap.end())copyTap=null;
         syncReveal();
         if(snapshot.game().effectSelection()==null||!finitePresentationLocked())cardSelectionAnimation.sync(snapshot.game().effectSelection(),frameNow);
         String choice=choiceIdentity();
@@ -1233,21 +1711,32 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
         else if(!choice.equals(displayedChoice)&&!finitePresentationLocked()){displayedChoice=choice;choiceStarted=frameNow;}
         // A queued cue can hand off directly to a locked choice entrance. The
         // overall lock stays true, but its controls must change at that boundary.
+        long nextSound=battleAudio.tick();
         if(presentationLocked!=battleInputLocked()||controlsWaitingForCue!=finitePresentationLocked())clearAndInit();
         if (cardPanel != null && cardPanel.finished()) { cardPanel = null; clearAndInit(); }
-        battleAudio.tick(frameNow);
         recycleElectricEffects(frameNow);
         var layout = layout(); int k = layout.ui();
         boolean modal = presentationLocked || cardPanel != null || popup != null || pileView != null || hasPrizeOptions();
         hoveredHand = modal ? -1 : handIndexAt(mouseX, mouseY, layout);
         boolean arenaTarget = dragging != null && !zoneOptions(dragging, DropZone.ARENA).isEmpty();
+        tableEnvironment.tick(frameNow);
+        if(layout.live())drawTurnTiles(context,null);
+        updateSelectionShade(frameNow);
+        updateCardFocus(frameNow);
         context.getMatrices().push();
         if(tableMode()){
             updateTableHover(mouseX,mouseY,modal||menuOpen||currentOverlay()!=null||cameraDebug);
-            drawPerspectiveTable(context);
+            drawPerspectiveTable(context,mouseX,mouseY);
         }else {
-            BattleUi.table(context,layout,arenaTarget);
-            drawTurnTiles(context,null);
+            if(!PocketTableRenderer.flatTable(context,layout,tableEnvironment,frameNow/1e9,animationQuality,selectionShadeAmount())){
+                BattleUi.table(context,layout,arenaTarget);
+                context.fill(0,0,width,height,BattleEffects.alpha(0xFF000000,selectionShadeAmount()));
+            }
+            else if(arenaTarget){
+                var stadium=layout.stadiumCard();
+                BattleSceneEffects.focus(context,stadium.x(),stadium.y(),stadium.width(),stadium.height(),BattleUi.CYAN,frameNow/1e9);
+            }
+            if(!layout.live())drawTurnTiles(context,null);
         }
         if(!tableMode()&&snapshot.game().phase()==MatchPhase.TURN&&snapshot.game().result()==null)
             BattleSceneEffects.turnEdge(context,layout.arena(),Objects.equals(snapshot.game().currentPlayer(),bottomSeat()),frameNow/1e9);
@@ -1262,9 +1751,11 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
         if (bottom != null) drawAvatar(context, layout, bottom, false);
         if(snapshot.game().result()==null)drawRightColumn(context, layout);
         var content = currentOverlay();
-        if (snapshot.game().result()==null && content == null && popup == null && cardPanel == null && !hasPrizeOptions()) drawPrompt(context, layout);
+        if (snapshot.game().result()==null && content == null && popup == null && cardPanel == null && dragging == null && pendingDragLanding == null && !hasPrizeOptions()) drawPrompt(context, layout);
         for (var placed : boardPlacements())
             if ((dragging == null || !dragging.key().equals(placed.card().key()))
+                && (pendingDragLanding == null || !awaitingServer || !pendingDragLanding.sourceKey().equals(placed.card().key()))
+                && (!dragReturning() || !returningDrag.sourceKey().equals(placed.card().key()))
                 && (cardPanel == null || !cardPanel.card.key().equals(placed.card().key()))) {
                 if(tableMode()&&onTable(placed.card())){
                     if(tableCardVisible(placed.card())){
@@ -1275,15 +1766,20 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
                             if(pending>0)BattleUi.centeredText(context,textRenderer,"+"+pending,placed.x()+placed.width()/2,placed.y()+placed.height()/2,ACCENT,false,k);
                         }
                     }
-                }else drawCard(context, placed, layout);
+                }else if(!attackCardRaised(placed.card()))drawCard(context, placed, layout);
             }
         var hand = handCards();
-        if (!hand.isEmpty()&&!(selectionOverlay()&&!finitePresentationLocked())) {
+        if (!hand.isEmpty()&&openingHandSlots().isEmpty()&&!(selectionOverlay()&&!finitePresentationLocked())) {
+            if(layout.live()){
+                var owner=player(bottomSeat());int count=owner==null?hand.size():Math.max(0,owner.handSize()-pendingDealCards(owner.id(),true));
+                BattleUi.countTab(context,textRenderer,count,width/2+8*k,layout.handY()+5*k,k);
+            }else{
             String handHint = hoveredHand >= 0 && hoveredHand < hand.size() ? hand.get(hoveredHand).nameZh()
                 : "手牌 " + (handOffset+1)+"—"+(handOffset+hand.size()) + " · 滚轮查看更多 · 拖放 / 右键大图";
             BattleUi.centeredText(context, textRenderer,
                 textRenderer.trimToWidth(handHint, (layout.rightColumnX() - 2 * layout.margin()) / k),
-                layout.rightColumnX() / 2, layout.handHintY(), tableMode()?0xFFF1F6FF:TEXT, tableMode(), k);
+                layout.rightColumnX() / 2, layout.handHintY(), tableMode()||PocketTableRenderer.ready()&&BattleCosmetics.playmat()==null?0xFFF1F6FF:TEXT, tableMode(), k);
+            }
         }
         context.draw();
         context.getMatrices().push();
@@ -1300,6 +1796,23 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
             context.getMatrices().translate(0, 0, 200);
             context.fill(0,0,width,height,publicRevealOverlay()?0x22406480:selectionOverlay()||choiceOverlay()?0x880F192C:0x55406480);
             drawOverlay(context, layout, content);
+        }
+        if(!departingReveal.isEmpty()){
+            if(frameNow>=revealExitEnd)departingReveal=List.of();
+            else drawDepartingReveal(context);
+        }
+        if(copyTap!=null){
+            var tap=copyTap;
+            context.getMatrices().push();context.getMatrices().translate(0,0,200);
+            context.fill(0,0,width,height,0x880F192C);
+            var r=CopyAttackPanel.card(width,height);
+            if(tap.face()!=null)BattleUi.card(context,textRenderer,artwork.get(tap.face()),name(tap.face()),r.x(),r.y(),r.width(),r.height(),TEXT_SOFT);
+            var title=CopyAttackPanel.heading(width,height,k);
+            BattleUi.round(context,title.x(),title.y(),title.width(),title.height(),title.height()/2,0xF8FFFFFF);
+            BattleUi.centeredText(context,textRenderer,"请选择要复制的招式",width/2,title.y()+(title.height()-9*k)/2,TEXT,false,k);
+            tap.button().drawPressed(context,CopyAttackPanel.row(width,height,k,tap.index(),tap.count()),k,
+                Math.clamp((frameNow-tap.start())/(double)CopyAttackPanel.PRESS_NS,0,1));
+            context.getMatrices().pop();
         }
         if (popup != null) {
             context.getMatrices().translate(0, 0, 200);
@@ -1329,30 +1842,50 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
         super.render(context, mouseX, mouseY, delta);
         context.getMatrices().pop();
         if (dragging != null) {
+            dragMouseX=mouseX;dragMouseY=mouseY;
             boolean effects=animationQuality!=BattleAnimationEngine.Quality.OFF;
             double lift=effects?BattleMotion.out((frameNow-dragStarted)/120e6):0;
             int w=(int)Math.round(dragWidth*(1+.06*lift)),h=(int)Math.round(dragHeight*(1+.06*lift));
             int x=(int)Math.round(mouseX-grabX*w),y=(int)Math.round(mouseY-grabY*h);
             if(effects){
                 BattleEffects.shadow(context,x+w/2,y+h+(int)(h*.04*lift),w,h,lift);
-                BattleSceneEffects.focus(context,x,y,w,h,BattleSceneEffects.CYAN,frameNow/1e9);
+                BattleSceneEffects.cardFocus(context,x,y,w,h,BattleSceneEffects.CYAN,frameNow/1e9,lift);
             }
             BattleUi.card(context,textRenderer,artwork.get(dragging.definitionId()),dragging.nameZh(),x,y,w,h,ACCENT);
             var target=at(mouseX,mouseY);var drop=dropZoneAt(mouseX,mouseY);
             boolean sameCard=dragAtOrigin(dragging,mouseX,mouseY)||target!=null&&dragging.key().equals(target.card().key());
-            var choices=dropOptions(dragging,target,drop,sameCard).stream()
-                .filter(o->!MatchActionMatcher.isAttackOption(o)).toList();
-            String landing=choices.isEmpty()?"此处不是可用落点":choices.size()==1?choices.getFirst().labelZh():"松开后选择操作（"+choices.size()+"项）";
-            BattleUi.orderedTooltip(context,textRenderer,textRenderer.wrapLines(Text.literal(landing),Math.max(80,Math.min(220,width-16))),mouseX,mouseY);
+            boolean legal=dropOptions(dragging,target,drop,sameCard).stream().anyMatch(o->!MatchActionMatcher.isAttackOption(o));
+            if(legal)BattleSceneEffects.focusCorners(context,x,y,w,h,BattleSceneEffects.CYAN,frameNow/1e9);
+            else BattleUi.orderedTooltip(context,textRenderer,List.of(Text.literal("此处不是可用落点").asOrderedText()),mouseX,mouseY);
+        }
+        if(pendingDragLanding!=null&&awaitingServer){
+            var r=pendingDragLanding.rect();
+            BattleUi.card(context,textRenderer,artwork.get(pendingDragLanding.cardId()),name(pendingDragLanding.cardId()),r.x(),r.y(),r.width(),r.height(),ACCENT);
+            BattleSceneEffects.focusCorners(context,r.x(),r.y(),r.width(),r.height(),BattleSceneEffects.CYAN,frameNow/1e9);
+        }
+        if(returningDrag!=null){
+            if(!dragReturning())returningDrag=null;
+            else{
+                double p=BattleMotion.out((frameNow-dragReturnStarted)/(double)DRAG_RETURN_NS);
+                var from=returningDrag.rect();var to=dragReturnTarget;
+                int x=(int)Math.round(from.x()+(to.x()-from.x())*p),y=(int)Math.round(from.y()+(to.y()-from.y())*p);
+                int w=(int)Math.round(from.width()+(to.width()-from.width())*p),h=(int)Math.round(from.height()+(to.height()-from.height())*p);
+                BattleEffects.shadow(context,x+w/2,y+h,w,h,1-p);
+                BattleUi.card(context,textRenderer,artwork.get(returningDrag.cardId()),name(returningDrag.cardId()),x,y,w,h,CARD_BORDER);
+            }
         }
         if (draggingCounter) BattleUi.damageBadge(context, 10, mouseX, mouseY, k);
-        if (snapshot.game().result()==null && cardPanel == null && dragging == null && !draggingCounter && popup == null && !menuOpen && !hasPrizeOptions()) drawHoverTooltip(context, layout, mouseX, mouseY);
+        if (!presentationLocked && snapshot.game().result()==null && cardPanel == null && dragging == null && !draggingCounter && popup == null && !menuOpen && !hasPrizeOptions()) drawHoverTooltip(context, layout, mouseX, mouseY);
         if(prizeChoicesVisible()) {
             if(prizeChoiceStarted==0)prizeChoiceStarted=frameNow;
             context.draw();context.getMatrices().push();context.getMatrices().translate(0,0,500);
             drawPrizeChoices(context,layout,mouseX,mouseY);context.getMatrices().pop();
         }else prizeChoiceStarted=0;
         if(logOpen)drawEventLog(context);
+        // A deadline crossed during drawing can still reach the mixer this frame.
+        if(nextSound!=Long.MAX_VALUE){
+            if(System.nanoTime()>=nextSound)battleAudio.tick();
+        }
         acknowledgePresentation();
     }
 
@@ -1379,44 +1912,67 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
     /** 不调用原版的世界模糊或压暗：桌垫本身就是半透明底。 */
     @Override public void renderBackground(DrawContext context, int mouseX, int mouseY, float delta) { }
 
-    /** 一侧的托盘与牌堆：备战区五格、战斗位、放逐区、奖赏卡、牌库、弃牌区。只画公开数量与公开卡面。 */
+    /** 一侧的托盘与牌堆；备战位遵循服务器给出的当前上限。只画公开数量与公开卡面。 */
     private void drawSide(DrawContext context, PtcgLiveTableLayout layout, UUID seat, boolean opponent, int mouseX, int mouseY) {
         var player = player(seat);
         if (player == null) return;
         int k = layout.ui(), edge = opponent ? TRAY_EDGE_OPPONENT : TRAY_EDGE_OWN;
-        int y = layout.benchY(opponent), width = layout.benchWidth(), height = layout.benchHeight();
+        var deckRect=layout.pileSlot(layout.deckX(),opponent);var discardRect=layout.pileSlot(layout.discardX(),opponent);
+        var lostRect=layout.pileSlot(layout.lostX(),opponent);var prizeRect=layout.pileSlot(layout.prizeX(),opponent);
+        int y=deckRect.y(),width=deckRect.width(),height=deckRect.height();
+        int counterBottom=layout.live()&&!opponent?y:y+height;
         boolean benchTarget = !opponent && dragging != null && !zoneOptions(dragging, DropZone.OWN_BENCH).isEmpty();
-        BattleUi.tray(context, layout.benchTray(opponent), benchTarget ? BattleUi.CYAN : edge);
-        for (int i = player.bench().size(); i < 5; i++) BattleUi.emptySlot(context, textRenderer, "", layout.benchX(i), y, width, height, k);
+        boolean nativeMat=layout.live()&&PocketTableRenderer.ready();
+        if(!nativeMat)BattleUi.tray(context, layout.benchTray(opponent), edge);
+        for (int i = player.bench().size(); i < benchSlots(seat); i++) {
+            var r=layout.benchSlot(i,benchSlots(seat),opponent);
+            if(!layout.live())BattleUi.emptySlot(context,textRenderer,"",r.x(),r.y(),r.width(),r.height(),k);
+            if(benchTarget){
+                if(PocketTableRenderer.ready())PocketTableRenderer.flatDropTarget(context,layout,r,r.contains(mouseX,mouseY),BattleMotion.out((frameNow-dragStarted)/120e6));
+                else BattleSceneEffects.focus(context,r.x(),r.y(),r.width(),r.height(),BattleSceneEffects.CYAN,frameNow/1e9);
+            }
+        }
         boolean activeTarget = !opponent && dragging != null && !zoneOptions(dragging, DropZone.OWN_ACTIVE).isEmpty();
         var slot = layout.activeSlot(opponent);
-        BattleUi.tray(context, slot, activeTarget ? BattleUi.CYAN : edge);
+        if(!nativeMat||activeTarget)BattleUi.tray(context, slot, activeTarget ? BattleUi.CYAN : edge);
         if (player.active() == null)
             BattleUi.emptySlot(context, textRenderer, "战斗位", layout.activeX(), layout.activeY(opponent), layout.activeWidth(), layout.activeHeight(), k);
-        BattleUi.tray(context, layout.lostTray(opponent), 0);
-        drawPile(context, visibleToolLost(player.lostZone(),seat), layout.lostX(), y, width, height, "放逐", k, false);
+        if(layout.live()&&PocketTableRenderer.ready()){
+            var lost=visibleToolLost(player.lostZone(),seat);
+            PocketTableRenderer.flatLostPortal(context,layout,opponent,!lost.isEmpty());
+            BattleUi.liveLabel(context,textRenderer,"放逐 "+lost.size(),lostRect.x()+lostRect.width()/2,lostRect.bottom()+2,lostRect.width(),k);
+        }else{
+            BattleUi.tray(context, layout.lostTray(opponent), 0);
+            drawPile(context, visibleToolLost(player.lostZone(),seat), lostRect.x(), lostRect.y(), lostRect.width(), lostRect.height(), "放逐", k);
+        }
         boolean taking = !opponent && seat.equals(snapshot.game().viewingSeat()) && hasPrizeOptions();
         BattleUi.tray(context, layout.prizeTray(opponent), taking ? BattleUi.CYAN : 0);
         int prizes = player.prizeCount();
-        if (prizes == 0) BattleUi.emptySlot(context, textRenderer, "奖赏", layout.prizeX(), y, width, height, k);
+        if (prizes == 0) BattleUi.emptySlot(context, textRenderer, "奖赏", prizeRect.x(), y, width, height, k);
         int hoveredPrize = taking ? prizeIndexAt(mouseX, mouseY, layout) : -1;
-        for (int i = 0; i < prizes; i++) BattleUi.cardBack(context, layout.prizeX() + i * layout.prizeFan(), y, width, height);
-        if (hoveredPrize >= 0) BattleSceneEffects.focus(context,layout.prizeX()+hoveredPrize*layout.prizeFan(),y,width,height,BattleSceneEffects.CYAN,frameNow/1e9);
-        if (prizes > 0) BattleUi.countTab(context, textRenderer, prizes, layout.prizeX() + (prizes - 1) * layout.prizeFan() + width, y + height, k);
+        for (int i = prizes-1; i >= 0; i--) {
+            int x=layout.pileSlot(layout.prizeX()+i*layout.prizeFan(),opponent).x();
+            if(opponent)tiltedCard(context,null,x+width/2,y+height/2,width,height,CARD_BORDER,0);
+            else BattleUi.cardBack(context,x,y,width,height);
+        }
+        if (hoveredPrize >= 0) BattleSceneEffects.focus(context,layout.pileSlot(layout.prizeX()+hoveredPrize*layout.prizeFan(),opponent).x(),y,width,height,BattleSceneEffects.CYAN,frameNow/1e9);
+        if (prizes > 0) BattleUi.countTab(context, textRenderer, prizes, layout.pileSlot(layout.prizeX()+(prizes-1)*layout.prizeFan(),opponent).right(), counterBottom, k);
         BattleUi.tray(context, layout.pileTray(opponent), 0);
         int deckSize=player.deckSize()+pendingDealCards(seat,false);
         if (deckSize > 0) {
             double ms=shuffleMs(seat);
-            if(ms<0)BattleUi.cardBack(context, layout.deckX(), y, width, height);
-            else for(int layer=0;layer<ShuffleAnimation.LAYERS;layer++){
-                var s=ShuffleAnimation.sample(ms);
-                int dx=(int)Math.round(width*(layer*.008*s.edge()+(layer==ShuffleAnimation.LAYERS-1?s.lift()*.12:0)));
-                int dy=(int)Math.round(height*ShuffleAnimation.flatLift(ms,layer));
-                tiltedCard(context,null,layout.deckX()+width/2+dx,y+height/2-dy,width,height,CARD_BORDER,layer==ShuffleAnimation.LAYERS-1?s.turn():0);
+            if(opponent)tiltedCard(context,null,deckRect.x()+width/2,y+height/2,width,height,CARD_BORDER,0);
+            else BattleUi.cardBack(context,deckRect.x(),y,width,height);
+            if(ms>=0)for(int layer=1;layer<ShuffleAnimation.LAYERS;layer++){
+                double lift=ShuffleAnimation.lift(ms,layer);
+                if(lift<=0)continue;
+                int dx=(int)Math.round(height*lift*.10);
+                int dy=(int)Math.round(height*lift)*ShuffleAnimation.verticalDirection(y,height);
+                tiltedCard(context,null,deckRect.x()+width/2+dx,y+height/2+dy,width,height,CARD_BORDER,lift*2.5);
             }
-            BattleUi.countTab(context, textRenderer, deckSize, layout.deckX() + width, y + height, k);
-        } else BattleUi.emptySlot(context, textRenderer, "牌库", layout.deckX(), y, width, height, k);
-        drawPile(context, visibleToolDiscard(player.discard(),seat), layout.discardX(), y, width, height, "弃牌", k, opponent);
+            BattleUi.countTab(context, textRenderer, deckSize, deckRect.x() + width, counterBottom, k);
+        } else BattleUi.emptySlot(context, textRenderer, "牌库", deckRect.x(), y, width, height, k);
+        drawPile(context, visibleToolDiscard(player.discard(),seat), discardRect.x(), discardRect.y(), discardRect.width(), discardRect.height(), "弃牌", k);
     }
 
     private static boolean toolDiscard(AnimatedCue a){
@@ -1455,9 +2011,19 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
     }
     private List<CardInstance> visibleToolPile(List<CardInstance> cards,UUID seat,boolean lost){
         List<CardInstance> visible=cards;
+        for(var a:animations){
+            var landings=a.knockoutPile();
+            for(int i=0;i<landings.size();i++){
+                var arrival=landings.get(i);
+                if(arrival.lost()!=lost||!seat.equals(arrival.seat())
+                    ||animationElapsed(a,frameNow)*1000>=KnockoutAnimation.pileEnd(i,landings.size()))continue;
+                if(visible==cards)visible=new ArrayList<>(cards);
+                visible.remove(arrival.card());
+            }
+        }
         if(animationQuality!=BattleAnimationEngine.Quality.OFF)for(var a:animations)
             if(a.pileArrival()!=null&&lost==(a.cue().kind()==MatchPresentation.Kind.LOST)&&Objects.equals(seat,a.cue().seat())
-                &&animationElapsed(a,frameNow)*1000<(lost?ToolLostAnimation.LAND_MS:DiscardAnimation.LAND_MS)){
+                &&animationElapsed(a,frameNow)*1000<(lost?LostZoneAnimation.LAND_MS:DiscardAnimation.LAND_MS)){
                 if(visible==cards)visible=new ArrayList<>(cards);
                 var id=a.pileArrival().card().instanceId();visible.removeIf(card->card.instanceId().equals(id));
             }
@@ -1481,34 +2047,77 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
     }
 
     /** 公开牌堆：空时是带标签的空格，否则最上面一张朝上加张数。 */
-    private void drawPile(DrawContext context, List<CardInstance> cards, int x, int y, int width, int height, String label, int k, boolean opponent) {
+    private void drawPile(DrawContext context, List<CardInstance> cards, int x, int y, int width, int height, String label, int k) {
         if (cards.isEmpty()) { BattleUi.emptySlot(context, textRenderer, label, x, y, width, height, k); return; }
         var top = cards.getLast();
-        if(opponent)tiltedCard(context,top.definitionId(),x+width/2,y+height/2,width,height,CARD_BORDER,180);
-        else BattleUi.card(context, textRenderer, artwork.get(top.definitionId()), name(top.definitionId()), x, y, width, height, CARD_BORDER);
-        BattleUi.countTab(context, textRenderer, cards.size(), x + width, y + height, k);
+        BattleUi.card(context, textRenderer, artwork.get(top.definitionId()), name(top.definitionId()), x, y, width, height, CARD_BORDER);
+        BattleUi.countTab(context, textRenderer, cards.size(), x + width, layout().live()&&y>=layout().ownBenchY()?y:y+height, k);
     }
 
     private void drawStadiumSlot(DrawContext context, PtcgLiveTableLayout layout) {
+        if(layout.live()&&dragging==null&&zone("stadium").cards().isEmpty())return;
         int k = layout.ui(); var slot = layout.stadiumSlot();
         BattleUi.tray(context, slot, 0);
         if (zone("stadium").cards().isEmpty())
-            BattleUi.emptySlot(context, textRenderer, "", layout.stadiumX(), layout.stadiumY(), layout.benchWidth(), layout.benchHeight(), k);
+            BattleUi.emptySlot(context, textRenderer, "", layout.stadiumX(), layout.stadiumY(), layout.stadiumCard().width(), layout.stadiumCard().height(), k);
         BattleUi.centeredText(context, textRenderer, "场地", slot.x() + slot.width() / 2, slot.y() - 10 * k, TEXT_DIM, false, k);
+    }
+
+    private double avatarScale(PtcgLiveTableLayout layout){
+        if(!tableMode()||camera().portrait)return 1;
+        var cam=camera();
+        var far=cam.project(cam.card(layout.activeCard(true),layout));
+        var near=cam.project(cam.card(layout.activeCard(false),layout));
+        return Math.clamp((near.y()-far.y()-4*layout.ui())/((layout.avatar(true).height()+layout.avatar(false).height())*.5),.5,1);
+    }
+    private Rect avatarArea(PtcgLiveTableLayout layout,boolean opponent){
+        var area = layout.avatar(opponent); int k = layout.ui();
+        if(layout.live())return area;
+        if(tableMode()&&!camera().portrait){
+            double scale=avatarScale(layout);int h=(int)Math.round(area.height()*scale);
+            var cam=camera();
+            var far=cam.project(cam.card(layout.activeCard(true),layout));
+            var near=cam.project(cam.card(layout.activeCard(false),layout));
+            double distance=Math.max(near.y()-far.y(),(layout.avatar(true).height()+layout.avatar(false).height())*.5*scale+4*k);
+            double center=(far.y()+near.y())*.5+(opponent?-1:1)*distance*.5;
+            area=new Rect(area.x(),(int)Math.round(center)-h/2,(int)Math.round(area.width()*scale),h);
+        }
+        else if(tableMode()&&opponent)area=new Rect(area.x(),4*k,area.width(),area.height());
+        return area;
+    }
+    private Rect opponentHandTarget(PtcgLiveTableLayout layout,int index){
+        if(layout.live()){
+            int w=Math.max(12,(int)(layout.benchWidth()*.84)),h=(int)(w/PtcgLiveTheme.CARD_ASPECT);
+            return new Rect(layout.screenWidth()/2-w/2+(index-3)*(w+2),-h+(int)(layout.screenHeight()*.018),w,h);
+        }
+        var area=avatarArea(layout,true);var base=layout.avatar(true);
+        var slot=DrawCardAnimation.opponentHandSlot(new Rect(0,0,base.width(),base.height()),layout.ui(),index);
+        double sx=area.width()/(double)base.width(),sy=area.height()/(double)base.height();
+        return new Rect(area.x()+(int)Math.round(slot.x()*sx),area.y()+(int)Math.round(slot.y()*sy),
+            Math.max(1,(int)Math.round(slot.width()*sx)),Math.max(1,(int)Math.round(slot.height()*sy)));
     }
 
     /** 头像栏：头像、名字、回合中标记、GX/VSTAR 标记；对方再加手牌数。 */
     private void drawAvatar(DrawContext context, PtcgLiveTableLayout layout, UUID seat, boolean opponent) {
         var player = player(seat);
         if (player == null) return;
-        var area = layout.avatar(opponent); int k = layout.ui();
-        if(tableMode()&&!camera().portrait){
-            var center=camera().project(camera().card(new Rect(layout.activeX(),layout.activeY(opponent),layout.activeWidth(),layout.activeHeight()),layout));
-            area=new Rect(area.x(),(int)Math.round(center.y())-area.height()/2,area.width(),area.height());
-        }
-        else if(tableMode()&&opponent)area=new Rect(area.x(),4*k,area.width(),area.height());
+        var displayed=avatarArea(layout,opponent);var base=layout.avatar(opponent);
+        var area=new Rect(0,0,base.width(),base.height());int k=layout.ui();
+        int count=Math.max(0,player.handSize()-pendingDealCards(seat,true));
+        context.getMatrices().push();
+        context.getMatrices().translate(displayed.x(),displayed.y(),0);
+        context.getMatrices().scale(displayed.width()/(float)base.width(),displayed.height()/(float)base.height(),1);
+        try{
         var game = snapshot.game();
         boolean current = game.phase() == MatchPhase.TURN && seat.equals(game.currentPlayer()) && game.result() == null;
+        if(layout.live()){
+            BattleUi.livePanel(context,area,opponent?0xFFB76A65:0xFF6688B4,0xD820252D);
+            CardPainter.playerHead(context,seat,2*k,2*k,12*k);
+            BattleUi.text(context,textRenderer,textRenderer.trimToWidth(playerName(seat),18),16*k,4*k,
+                current?0xFFFFEB9A:0xFFF2F4F7,false,k);
+            CardPainter.plate(context,false,player.gxUsed(),36*k,4*k,k);
+            CardPainter.plate(context,true,player.vstarUsed(),57*k,4*k,k);
+        }else{
         if(tableMode())BattleUi.panel(context,area,k);
         else BattleUi.tray(context, area, current ? BattleSceneEffects.CYAN : opponent ? TRAY_EDGE_OPPONENT : TRAY_EDGE_OWN);
         CardPainter.playerHead(context, seat, area.x() + 3 * k, area.y() + 3 * k, 16 * k);
@@ -1521,29 +2130,48 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
         int plateY = area.y() + 22 * k;
         CardPainter.plate(context, false, player.gxUsed(), area.x() + 3 * k, plateY, k);
         CardPainter.plate(context, true, player.vstarUsed(), area.x() + 24 * k, plateY, k);
-        if (opponent) BattleUi.text(context, textRenderer, "手牌 " + Math.max(0,player.handSize()-pendingDealCards(seat,true)), area.x() + 3 * k, plateY + 14 * k, TEXT_SOFT, false, k);
+        if (opponent){
+            BattleUi.text(context, textRenderer, "手牌 " + count, area.x() + 3 * k, plateY + 14 * k, TEXT_SOFT, false, k);
+        }
+        }
+        }finally{context.getMatrices().pop();}
+        if(opponent){
+            for(int i=0;i<Math.min(7,count);i++){
+                var slot=opponentHandTarget(layout,i);
+                if(layout.live())tiltedCard(context,null,midX(slot),midY(slot),slot.width(),slot.height(),CARD_BORDER,0);
+                else BattleUi.cardBack(context,slot.x(),slot.y(),slot.width(),slot.height());
+            }
+            if(layout.live())BattleUi.countTab(context,textRenderer,count,width/2+8*k,12*k,k);
+        }
     }
 
     /** 右侧栏：“第 n 回合”、结束回合按钮（是控件）、谁的回合或当前阶段。 */
     private void drawRightColumn(DrawContext context, PtcgLiveTableLayout layout) {
-        int k = layout.ui(); var end = layout.endTurn(); int centerX = end.x() + end.width() / 2, room = end.width() / k;
+        int k = layout.ui(); var end = layout.endTurn(); int centerX = end.x() + end.width() / 2;
         var game = snapshot.game();
         String turn = game.turnNumber() > 0 ? "第 " + game.turnNumber() + " 回合" : "开局";
-        BattleUi.centeredText(context, textRenderer, textRenderer.trimToWidth(turn, room), centerX, end.y() - 12 * k, tableMode()?0xFFF1F6FF:TEXT, tableMode(), k);
+        if(layout.live())BattleUi.liveLabel(context,textRenderer,turn,centerX,end.y()-12*k,end.width()-4*k,k);
+        else BattleUi.fittedCenteredText(context,textRenderer,turn,centerX,end.y()-12*k,end.width()-4*k,tableMode()?0xFFF1F6FF:TEXT,k);
         String status; int color;
         if (game.result() != null) { status = "对局结束"; color = NOTICE; }
+        else if(layout.live()&&disconnected){status="已断开";color=NOTICE;}
+        else if(layout.live()&&reconnectPaused){status="重连中";color=NOTICE;}
+        else if(layout.live()&&battleInputLocked()){status="播放中";color=TEXT_SOFT;}
+        else if(layout.live()&&awaitingServer){status="等待回复";color=TEXT_SOFT;}
         else if (game.phase() == MatchPhase.TURN && game.currentPlayer() != null) {
             boolean mine = game.currentPlayer().equals(game.viewingSeat());
             status = game.viewingSeat() == null ? playerName(game.currentPlayer()) + "回合" : mine ? "我方回合" : "对方回合";
             color = mine ? SEAT_OWN : SEAT_OPPONENT;
         } else { status = phaseName(game.phase()); color = TEXT_SOFT; }
-        BattleUi.centeredText(context, textRenderer, textRenderer.trimToWidth(status, room), centerX, end.bottom() + 4 * k, tableMode()?0xFFCCEEFF:color, true, k);
+        if(layout.live())BattleUi.liveLabel(context,textRenderer,status,centerX,end.bottom()+4*k,end.width()-4*k,k);
+        else BattleUi.fittedCenteredText(context,textRenderer,status,centerX,end.bottom()+4*k,end.width()-4*k,tableMode()?0xFFCCEEFF:color,k);
     }
 
     /** 提示区：标题（谁的回合／阶段）、这一步该怎么做、服务器回执；伤害分配时左上角是指示物。 */
     private void drawPrompt(DrawContext context, PtcgLiveTableLayout layout) {
         var area = layout.prompt(); int k = layout.ui(), y = area.y(), room = Math.max(10, area.width() / k);
         if(battleInputLocked()){
+            if(layout.live())return; // The fixed right HUD already presents the lock state without covering card piles.
             if(tableMode()){
                 int lineY=(canSwitchSeat()?layout.switchButton():layout.menuButton()).bottom()+8*k;
                 for(String line:wrap("特效播放中，请稍候",Math.max(8,layout.rightColumnWidth()/k))){
@@ -1554,7 +2182,18 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
             return;
         }
         var allocation = snapshot.game().damageAllocation();
-        if(tableMode()&&(!promptLines().isEmpty()||allocation!=null))BattleUi.panel(context,new Rect(area.x()-3*k,area.y()-3*k,area.width()+6*k,area.height()+6*k),k);
+        var lines=promptLines();
+        boolean singleNotice=lines.size()==1&&!message.isBlank()&&lines.getFirst().text().equals(message);
+        if((tableMode()||layout.live()&&singleNotice)&&(!lines.isEmpty()||allocation!=null)){
+            int panelHeight=area.height();
+            if(allocation==null&&(snapshot.game().phase()==MatchPhase.OPENING_POKEMON
+                ||singleNotice)){
+                panelHeight=0;
+                for(var line:lines)panelHeight+=wrap(line.text(),room).size()*10*k+3*k;
+                panelHeight=Math.min(panelHeight,Math.max(0,promptTextBottom-area.y()));
+            }
+            BattleUi.panel(context,new Rect(area.x()-3*k,area.y()-3*k,area.width()+6*k,panelHeight+6*k),k);
+        }
         if (allocation != null) {
             var tray = layout.counterTray();
             if (!draggingCounter) BattleUi.damageBadge(context, 10, tray.x() + tray.size() / 2, tray.y() + tray.size() / 2, k);
@@ -1562,7 +2201,7 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
                 tray.x() + tray.size() + 4 * k, tray.y() + (tray.size() - 8 * k) / 2, ACCENT, false, k);
             y = tray.y() + tray.size() + 4 * k;
         }
-        for (var line : promptLines()) {
+        for (var line : lines) {
             for (String row : wrap(line.text(), room)) {
                 if (y + 9 * k > promptTextBottom) return;
                 BattleUi.text(context, textRenderer, row, area.x(), y, line.color(), false, k);
@@ -1586,13 +2225,39 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
 
     private void drawOverlay(DrawContext context, PtcgLiveTableLayout layout, Overlay content) {
         if(selectionOverlay()){drawCardSelection(context,layout,content);return;}
+        if(content.kind()==OverlayKind.PILE){drawLiveCardHeader(context,layout,content);drawCardGrid(context,layout,content,overlayPlacements(content));return;}
         if(choiceOverlay()){
             var area=overlayArea(layout);int k=layout.ui();
             if(CopyAttackChoicePage.active(snapshot)){
+                double ms=(frameNow-choiceStarted)/1_000_000.;
+                double raise=CopyAttackPanel.lift(ms);
+                var attack=snapshot.game().resolvingAttack();
+                for(var card:overlayPlacements(content)){
+                    var target=rect(card);
+                    Rect origin=target;
+                    if(raise<1&&attack!=null){
+                        String key="field:"+attack.pokemonId();
+                        origin=boardPlacements().stream().filter(p->p.card().key().equals(key))
+                            .map(MatchTableScreen::rect).findFirst().orElse(target);
+                    }
+                    var m=context.getMatrices();m.push();
+                    double tx=target.x()+target.width()*.5,ty=target.y()+target.height()*.5;
+                    double ox=origin.x()+origin.width()*.5,oy=origin.y()+origin.height()*.5;
+                    m.translate(ox+(tx-ox)*raise,oy+(ty-oy)*raise,0);
+                    m.multiply(net.minecraft.util.math.RotationAxis.POSITIVE_Z.rotationDegrees((float)(-7*Math.sin(Math.PI*raise))));
+                    m.scale((float)CopyAttackPanel.widthScale(ms,(double)origin.width()/target.width()),
+                        (float)CopyAttackPanel.heightScale(ms,(double)origin.height()/target.height()),1);
+                    m.translate(-tx,-ty,0);drawCard(context,card,layout);m.pop();
+                }
                 var r=CopyAttackPanel.heading(width,height,k);
-                BattleUi.round(context,r.x(),r.y(),r.width(),r.height(),r.height()/2,0xF8FFFFFF);
-                BattleUi.centeredText(context,textRenderer,textRenderer.trimToWidth(content.titleZh(),r.width()/k-16),width/2,r.y()+6*k,TEXT,false,k);
-                BattleUi.centeredText(context,textRenderer,textRenderer.trimToWidth(content.detailZh(),r.width()/k-16),width/2,r.y()+19*k,TEXT_SOFT,false,k);
+                double heading=CopyAttackPanel.progress(ms,33,167);
+                if(heading>0){
+                    BattleUi.round(context,r.x(),r.y(),r.width(),r.height(),r.height()/2,((int)(248*heading)<<24)|0xFFFFFF);
+                    int alpha=Math.max(4,(int)(255*heading))<<24;
+                    BattleUi.centeredText(context,textRenderer,textRenderer.trimToWidth(content.titleZh(),r.width()/k-16),width/2,r.y()+6*k,alpha|(TEXT&0xffffff),false,k);
+                    BattleUi.centeredText(context,textRenderer,textRenderer.trimToWidth(content.detailZh(),r.width()/k-16),width/2,r.y()+19*k,alpha|(TEXT_SOFT&0xffffff),false,k);
+                }
+                return;
             }else{
             BattleUi.panel(context,new Rect(8*k,area.y(),width-16*k,27*k),k);
             BattleUi.centeredText(context,textRenderer,textRenderer.trimToWidth(content.titleZh(),(width-24*k)/k),width/2,area.y()+4*k,TEXT,false,k);
@@ -1620,23 +2285,57 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
         int index=0;
         for (var placed : overlayPlacements(content)) {
             if(!reveal){drawCard(context,placed,layout);continue;}
-            double p=CardRevealAnimation.progress((frameNow-revealStarted)/1e6,index++);
-            if(p<=0)continue;
+            drawRevealFace(context,layout,placed,(frameNow-revealStarted)/1e6,index++);
+        }
+    }
+    private void drawRevealFace(DrawContext context,PtcgLiveTableLayout layout,Placed placed,double ms,int cardIndex){
+            double p=CardRevealAnimation.progress(ms,cardIndex);
+            if(p<=0)return;
+            if(p>=1){drawCard(context,placed,layout);return;}
+            var art=artwork.get(placed.card().definitionId());
+            if(art!=null){
+                CardRevealAnimation.drawFace(context,art,rect(placed),CardRevealAnimation.entry(ms,cardIndex));
+                return;
+            }
             double cx=placed.x()+placed.width()/2.,cy=placed.y()+placed.height()/2.;
             var matrices=context.getMatrices();matrices.push();
             matrices.translate(cx+placed.width()*.50*(1-p),cy+placed.height()*.40*(1-p),0);
             matrices.multiply(net.minecraft.util.math.RotationAxis.POSITIVE_Z.rotationDegrees((float)(10*(1-p))));
             matrices.scale((float)(.12+.88*p),(float)(.80+.20*p),1);matrices.translate(-cx,-cy,0);
             drawCard(context,placed,layout);matrices.pop();
-        }
     }
 
     private boolean publicRevealOverlay(){return snapshot.game().effectReveal()!=null&&!effectCollapsed&&pileView==null;}
+    private void drawDepartingReveal(DrawContext c){
+        double ms=(frameNow-revealExitEnd+CardRevealAnimation.EXIT_NS)/1e6;
+        double shrink=BattleMotion.smooth((ms-18)/126);
+        double drop=BattleMotion.smooth((ms-32)/250),fade=BattleMotion.smooth((ms-225)/125);
+        double scale=1-.62*shrink-.14*drop-.20*fade;
+        double sx=width/(double)revealExitWidth,sy=height/(double)revealExitHeight;
+        var matrices=c.getMatrices();matrices.push();matrices.translate(0,0,200);
+        try{
+            int index=0;
+            for(var placed:departingReveal){
+                if(ms<0){
+                    var fitted=new Placed(placed.card(),(int)Math.round(placed.x()*sx),(int)Math.round(placed.y()*sy),
+                        (int)Math.round(placed.width()*sx),(int)Math.round(placed.height()*sy));
+                    drawRevealFace(c,layout(),fitted,(frameNow-departingRevealStarted)/1e6,index++);
+                    continue;
+                }
+                int w=(int)Math.max(1,Math.round(placed.width()*sx*scale));
+                int h=(int)Math.max(1,Math.round(placed.height()*sy*scale));
+                int x=(int)Math.round((placed.x()+placed.width()*.5)*sx+placed.width()*sx*.21*shrink);
+                int y=(int)Math.round((placed.y()+placed.height()*.5)*sy+revealExitSide*height*(.35*drop+.28*fade));
+                tiltedCard(c,placed.card().definitionId(),x,y,w,h,CARD_BORDER,revealExitSide*4*drop);
+            }
+        }finally{matrices.pop();}
+    }
+    private boolean cardSheetOpen(){return publicRevealOverlay()||selectionOverlay()||choiceOverlay();}
     private boolean selectionOverlay(){var g=snapshot.game();return g.effectSelection()!=null&&g.effectReveal()==null&&g.effectAttachment()==null&&g.toolOverflow()==null&&!effectCollapsed&&pileView==null;}
     private boolean choiceOverlay(){return EffectCardPage.identity(snapshot)==null&&!EffectChoicePage.all(snapshot).isEmpty()&&!effectCollapsed&&pileView==null&&snapshot.game().result()==null;}
     private String choiceIdentity(){return !choiceOverlay()?"":choiceSource()+EffectChoicePage.all(snapshot).stream().map(o->o.type()+":"+o.index()+":"+o.commandId()+":"+o.labelZh()).toList();}
     private boolean choiceAnimating(){String id=choiceIdentity();return !id.isEmpty()&&(!id.equals(displayedChoice)||presentationClock.now()-choiceStarted<CardSelectionAnimation.ENTRY_NS);}
-    private Rect overlayArea(PtcgLiveTableLayout layout){return selectionOverlay()||choiceOverlay()?CardSelectionAnimation.area(width,height):publicRevealOverlay()?CardRevealAnimation.area(width,height,layout.ui()):layout.overlay();}
+    private Rect overlayArea(PtcgLiveTableLayout layout){return scrollingCards()||choiceOverlay()?CardSelectionAnimation.area(width,height):publicRevealOverlay()?CardRevealAnimation.area(width,height,layout.ui()):layout.overlay();}
     private List<Placed> selectedPlacements(){
         var prompt=snapshot.game().effectSelection();if(prompt==null)return List.of();
         var cards=model.zone("effect-selection").cards();var result=new ArrayList<Placed>();
@@ -1650,45 +2349,71 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
         return result;
     }
     private void drawCardSelection(DrawContext c,PtcgLiveTableLayout layout,Overlay content){
-        int k=layout.ui();var area=overlayArea(layout);var tray=CardSelectionAnimation.tray(width,height);
+        int k=layout.ui();var tray=CardSelectionAnimation.tray(width,height);
         double entry=cardSelectionAnimation.entry(frameNow);
-        BattleUi.panel(c,new Rect(8*k,area.y(),width-16*k,27*k),k);
+        drawLiveCardHeader(c,layout,content);
         int room=Math.max(1,(width-24*k)/k);
-        BattleUi.centeredText(c,textRenderer,textRenderer.trimToWidth(content.titleZh(),room),width/2,area.y()+4*k,TEXT,false,k);
-        String detail=message.isBlank()?content.detailZh():message;
-        BattleUi.centeredText(c,textRenderer,textRenderer.trimToWidth(detail,room),width/2,area.y()+15*k,message.isBlank()?TEXT_SOFT:NOTICE,false,k);
         c.getMatrices().push();c.getMatrices().translate(0,22*k*(1-entry),0);
-        c.fillGradient(tray.x(),tray.y(),tray.right(),tray.bottom(),0xF5EEF0FF,0xF5D3E4F3);
-        c.fill(0,tray.y(),width,tray.y()+k,0xFFFFFFFF);
-        c.fill(0,tray.bottom()-k,width,tray.bottom(),0xFFA8C7DE);
+        c.fillGradient(tray.x(),tray.y(),tray.right(),tray.bottom(),0xFFE6E8F8,0xFFCDDCEB);
+        c.fill(0,tray.y(),width,tray.y()+k,0xFFF5FBFF);
         var prompt=snapshot.game().effectSelection();int count=Math.max(1,Math.min(5,prompt.maximum()));
         int start=Math.max(0,prompt.selected().size()-5);
         for(int i=0;i<count;i++){
             var r=CardSelectionAnimation.slot(width,height,k,count,i);
-            BattleUi.round(c,r.x(),r.y(),r.width(),r.height(),3*k,0xFFBACDDE);
-            BattleUi.round(c,r.x()+k,r.y()+k,r.width()-2*k,r.height()-2*k,2*k,0xFFDBE4EF);
-            BattleUi.centeredText(c,textRenderer,Integer.toString(start+i+1),midX(r),midY(r)-4*k,0xFF8EACC3,false,k);
+            BattleUi.round(c,r.x(),r.y(),r.width(),r.height(),3*k,0xFFB3C6D8);
+            BattleUi.round(c,r.x()+k,r.y()+k,r.width()-2*k,r.height()-2*k,2*k,0xFFDAE3EE);
+            BattleUi.centeredText(c,textRenderer,Integer.toString(start+i+1),midX(r),midY(r)-4*k,0xFF637889,false,k);
         }
-        for(var placed:selectedPlacements()){
+        var slots=selectedPlacements();
+        for(var placed:slots){
             var id=UUID.fromString(placed.card().key().substring(7));
             if(!cardSelectionAnimation.flying(id,frameNow))drawCard(c,placed,layout);
         }
         c.getMatrices().pop();
-        var candidates=overlayPlacements(content);
-        for(var placed:candidates)drawCard(c,placed,layout);
-        for(var placed:selectedPlacements()){
+        drawCardGrid(c,layout,content,overlayPlacements(content));
+        for(var placed:slots){
             var id=UUID.fromString(placed.card().key().substring(7));if(!cardSelectionAnimation.flying(id,frameNow))continue;
-            var from=candidates.stream().filter(p->p.card().key().equals(placed.card().key())).findFirst().orElse(new Placed(placed.card(),width/2-placed.width()/2,Math.round(height*.82f),placed.width(),placed.height()));
-            double p=cardSelectionAnimation.progress(frameNow);
-            int x=(int)Math.round(from.x()+(placed.x()-from.x())*p),y=(int)Math.round(from.y()+(placed.y()-from.y())*p);
-            int w=(int)Math.round(from.width()+(placed.width()-from.width())*p),h=(int)Math.round(from.height()+(placed.height()-from.height())*p);
-            BattleUi.round(c,x-3*k,y-3*k,w+6*k,h+6*k,4*k,BattleEffects.alpha(0xFF6FFFF0,.6*Math.sin(Math.PI*p)));
-            drawCard(c,new Placed(placed.card(),x,y,w,h),layout);
+            int index=content.cards().indexOf(placed.card());
+            if(index<0)continue;
+            var grid=grid(layout,content.cards().size(),false);var band=overlayBand(layout);
+            int sourceX=grid.cardX(index)+grid.cardWidth()/2;
+            double sourceY=Math.clamp(grid.cardY(index)-cardGridScroll+grid.cardHeight()*.5,band.y(),band.bottom());
+            double phase=cardSelectionAnimation.phase(frameNow),travel=BattleMotion.smooth(phase/.76);
+            double lift=Math.sin(Math.PI*travel),settle=Math.sin(Math.PI*Math.clamp((phase-.76)/.24,0,1));
+            int slotX=placed.x()+placed.width()/2,slotY=placed.y()+placed.height()/2;
+            double contact=BattleMotion.envelope(phase-.32,.68,.17,.20);
+            if(contact>0){
+                int halo=Math.max(k,placed.width()/18);
+                BattleUi.round(c,placed.x()-halo,placed.y()-halo,placed.width()+2*halo,placed.height()+2*halo,
+                    4*k,BattleEffects.alpha(0xFFAEFFDC,.5*contact));
+                BattleUi.round(c,placed.x(),placed.y(),placed.width(),placed.height(),3*k,BattleEffects.alpha(0xFF73FFAA,.85*contact));
+            }
+            int x=(int)Math.round(sourceX+(slotX-sourceX)*travel);
+            int y=(int)Math.round(sourceY+(slotY-sourceY)*travel-lift*placed.height()*.17);
+            int w=(int)Math.round((grid.cardWidth()+(placed.width()-grid.cardWidth())*travel)*(1+.06*settle));
+            int h=(int)Math.round((grid.cardHeight()+(placed.height()-grid.cardHeight())*travel)*(1+.05*lift+.06*settle));
+            var matrices=c.getMatrices();matrices.push();matrices.translate(x,y,0);
+            matrices.multiply(net.minecraft.util.math.RotationAxis.POSITIVE_Z.rotationDegrees((float)(-7*lift*(sourceX<=slotX?1:-1))));
+            double glow=Math.sin(Math.PI*phase)+.35*settle;
+            for(int edge=3;edge>=1;edge--){
+                int pad=edge*Math.max(k,w/24);
+                BattleUi.round(c,-w/2-pad,-h/2-pad,w+pad*2,h+pad*2,4*k,BattleEffects.alpha(0xFF7CFFD2,glow*(4-edge)*.24));
+            }
+            flyingCard(c,placed.card().definitionId(),0,0,w,h,CARD_BORDER);
+            matrices.pop();
         }
-        String footer="候选卡 "+(content.page()+1)+" / "+content.pages()+" 页 · 点击选择／取消 · 右键查看";
+        String footer="共 "+content.cards().size()+" 张 · 上下滚动 · 灰暗卡牌不可选择 · 右键查看";
         if(start>0)footer="卡槽显示第 "+(start+1)+"—"+prompt.selected().size()+" 张 · "+footer;
         if(content.cards().isEmpty())footer="没有可选卡牌 · 请按规则确认或返回";
-        BattleUi.centeredText(c,textRenderer,textRenderer.trimToWidth(footer,room),width/2,Math.round(height*.76f),0xFFF0F7FF,true,k);
+        int footerY=tray.y()-(textRenderer.fontHeight+2)*k;
+        BattleUi.centeredText(c,textRenderer,textRenderer.trimToWidth(footer,room),width/2,footerY,0xFFF0F7FF,true,k);
+    }
+    private void drawLiveCardHeader(DrawContext c,PtcgLiveTableLayout layout,Overlay content){
+        var area=overlayArea(layout);int k=layout.ui(),room=Math.max(1,(area.width()-24*k)/k);
+        c.fillGradient(area.x(),area.y(),area.right(),area.bottom(),0xFC152D43,0xFD0B1928);
+        c.fill(area.x(),area.y(),area.right(),area.y()+2*k,0xFF57C9ED);
+        BattleUi.centeredText(c,textRenderer,textRenderer.trimToWidth(content.titleZh(),room),width/2,area.y()+6*k,0xFFF6FAFF,false,k);
+        BattleUi.centeredText(c,textRenderer,textRenderer.trimToWidth(message.isBlank()?content.detailZh():message,room),width/2,area.y()+19*k,message.isBlank()?0xFFBCCFDE:NOTICE,false,k);
     }
     private void syncReveal(){
         var reveal=snapshot.game().effectReveal();
@@ -1713,6 +2438,21 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
 
     /** Only server-confirmed cues enter this queue; finite cues hold local input until expiry. */
     private long displayDuration(MatchPresentation.Cue cue) {
+        if(clearsStatus(cue))return (long)(BattleSceneEffects.CLEAR_SECONDS*1e9);
+        var positionCondition=positionalStatus(cue);
+        if(positionCondition!=null){
+            double seconds=switch(positionCondition){
+                case CONFUSED -> BattleSceneEffects.CONFUSION_WASH_SECONDS;
+                case PARALYZED -> BattleSceneEffects.PARALYSIS_WASH_SECONDS;
+                default -> BattleSceneEffects.SLEEP_WASH_SECONDS;
+            };
+            return (long)(seconds*1e9);
+        }
+        if(burnDamage(cue))return 1_400_000_000L;
+        if(burnApplied(cue))return (long)(BattleSceneEffects.BURN_WASH_SECONDS*1e9);
+        if(poisonDamage(cue))return 1_250_000_000L;
+        if(poisonApplied(cue))return (long)(BattleSceneEffects.POISON_WASH_SECONDS*1e9);
+        if(cue.kind()==MatchPresentation.Kind.HEAL)return BattleSceneEffects.HEAL_DURATION_NS;
         if(cue.kind()==MatchPresentation.Kind.LOST)return LostZoneAnimation.DURATION_NS;
         if(cue.kind()==MatchPresentation.Kind.DISCARD)return DiscardAnimation.DURATION_NS;
         if(cue.kind()==MatchPresentation.Kind.SHUFFLE)return ShuffleAnimation.DURATION_NS;
@@ -1736,6 +2476,8 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
     }
     /** Preserve each existing motion's complete phases when shortening its presentation window. */
     private double animationElapsed(AnimatedCue animation,long now) {
+        if(poisonApplied(animation.cue())||burnApplied(animation.cue())||positionalStatus(animation.cue())!=null||clearsStatus(animation.cue())||checkupDamage(animation.cue()))return (now-animation.started())/1e9;
+        if(animation.cue().kind()==MatchPresentation.Kind.HEAL)return (now-animation.started())/1e9;
         if(animation.cue().kind()==MatchPresentation.Kind.LOST)return (now-animation.started())/1e9;
         if(animation.cue().kind()==MatchPresentation.Kind.DISCARD)return (now-animation.started())/1e9;
         if(animation.cue().kind()==MatchPresentation.Kind.SHUFFLE)return (now-animation.started())/1e9;
@@ -1808,7 +2550,12 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
         return now-animation.started()>animationDuration(animation);
     }
     private long animationDuration(AnimatedCue animation) {
+        // The authoritative result sheet replaces the generic RESULT notification.
+        if(animation.cue().kind()==MatchPresentation.Kind.RESULT&&snapshot.game().result()!=null)
+            return Math.max(300_000_000L,resultBannerDuration());
         long duration=displayDuration(animation.cue());
+        int count=animation.knockoutPile().size();
+        if(count>0)duration=Math.max(duration,(long)Math.ceil(KnockoutAnimation.pileEnd(count-1,count)*1e6));
         if(isToolReturn(animation.cue()))duration+=(long)(animation.toolReturnOrder()*ToolAttachmentAnimation.returnStagger()*1e6);
         if(animation.cue().kind()==MatchPresentation.Kind.ATTACK)
             duration=Math.max(duration,(long)((attackContact(animation)+attackRecovery(animation))*1e9));
@@ -1822,16 +2569,21 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
 
     /** Finite presentation only: queued cues also hold input; ambient pulses never do. */
     private boolean battleInputLocked() {
-        return !disconnected&&(finitePresentationLocked()||revealAnimating()||choiceAnimating()
+        return !disconnected&&(reconnectPaused||finitePresentationLocked()||revealAnimating()||choiceAnimating()
             ||!effectCollapsed&&cardSelectionAnimation.locked(snapshot.game().effectSelection(),presentationClock.now())
             ||prizeChoiceAnimating());
     }
     private boolean finitePresentationLocked() {
         if(disconnected)return false;
+        if(dragReturning())return true;
         if(cardPanel!=null&&cardPanel.animating())return true;
         // OFF reduces particles, but card movement and announcements can still be playing.
         long now=presentationClock.now();
-        if(introStarted!=0&&now-introStarted<1_200_000_000L)return true;
+        if(copyTap!=null&&now<copyTap.end())return true;
+        if(now<revealExitEnd)return true;
+        if(benchExpansion.locked(now)||tableEnvironment.locked(now))return true;
+        if(introStarted!=0&&now-introStarted<OPENING_VERSUS_NS
+            &&animations.stream().noneMatch(a->a.cue().kind()==MatchPresentation.Kind.TURN))return true;
         if(resultStarted!=0&&now-resultStarted<Math.max(300_000_000L,resultBannerDuration()))return true;
         for(var animation:animations)if(!animationExpired(animation,now))return true;
         return false;
@@ -1860,7 +2612,10 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
     }
     private Rect previousCueTarget(AnimatedCue animation) {
         if(tableMode()&&animation.previousLogical()!=null)return camera().bounds(camera().card(animation.previousLogical(),previousLayout(animation)));
-        var old=animation.previousLogical()!=null?animation.previousLogical():animation.previousTarget();
+        if(animation.previousLogical()!=null)return previousLayout(animation).resizedField(animation.previousLogical(),width,height);
+        return resizedOrigin(animation.previousTarget(),animation);
+    }
+    private Rect resizedOrigin(Rect old,AnimatedCue animation){
         if(old==null||animation.previousWidth()==width&&animation.previousHeight()==height)return old;
         if(animation.previousWidth()<=0||animation.previousHeight()<=0)return null;
         return new Rect((int)Math.round((double)old.x()*width/animation.previousWidth()),
@@ -1883,98 +2638,251 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
         matrices.multiply(net.minecraft.util.math.RotationAxis.POSITIVE_Z.rotationDegrees((float)angle));
         flyingCard(context,cardId,0,0,w,h,border);matrices.pop();
     }
-    private void drawEventRibbon(DrawContext context,PtcgLiveTableLayout layout,String label,double elapsed,double duration) {
-        double enter=BattleMotion.out(elapsed/.22),opacity=BattleMotion.envelope(elapsed,duration,.16,.25);
-        int k=layout.ui(),w=Math.min(layout.arena().width()-8*k,Math.max(120*k,(textRenderer.getWidth(label)+32)*k));
-        int h=18*k,cx=layout.activeX()+layout.activeWidth()/2;
-        int y=Math.max(layout.margin(),layout.handY()-h-8*k)+(int)((1-enter)*6*k);
+    private void drawDevolutionNotice(DrawContext context,PtcgLiveTableLayout layout,AnimatedCue animation,Rect target,double elapsed) {
+        String label=compactLabel(animation,frameNow);
+        double opacity=1-BattleMotion.smooth((elapsed-2.12)/.28);
+        drawTopNotice(context,layout,label,target,opacity);
+    }
+    private void drawTopNotice(DrawContext context,PtcgLiveTableLayout layout,String label,Rect target,double opacity) {
+        int k=layout.ui(),w=Math.min(width-12*k,Math.max(64*k,(textRenderer.getWidth(label)+24)*k));
+        int h=17*k,cx=width/2,y=layout.margin()+5*k;
+        if(target!=null&&new Rect(cx-w/2,y,w,h).overlaps(target))y=layout.centerY()-h/2;
         if(opacity<4/255.0)return;
         BattleEffects.shadow(context,cx,y+h,w,h,opacity);
         BattleUi.round(context,cx-w/2,y,w,h,7*k,BattleEffects.alpha(0xFFF9FEFF,opacity*.96));
-        context.fill(cx-w/2+6*k,y+h-2*k,cx+w/2-6*k,y+h-k,BattleEffects.alpha(BattleSceneEffects.CYAN,opacity*.75));
         BattleUi.centeredText(context,textRenderer,textRenderer.trimToWidth(label,(w-12*k)/k),cx,y+5*k,
             BattleEffects.alpha(0xFF26344D,opacity),false,k);
     }
     private void drawOpeningVersus(DrawContext c,PtcgLiveTableLayout l,double elapsed) {
-        double opacity=BattleMotion.envelope(elapsed,1.2,.12,.24);
+        if(elapsed<.45)return;
+        elapsed-=.45;
+        double opacity=BattleMotion.envelope(elapsed,2.1,.15,.32);
         if(opacity<.02)return;
         var arena=l.arena();
         int k=l.ui(),cx=arena.x()+arena.width()/2,cy=l.centerY();
-        int half=Math.min(arena.width()/5,height/3), gap=14*k;
-        int band=Math.min(height/6,38*k);
-        double travel=(1-BattleMotion.out(elapsed/.28))*width;
+        int titleWidth=46*k,titleHeight=23*k;
+        int panelWidth=Math.min(arena.width()-24*k,(int)(arena.width()*.76));
+        int bandHeight=Math.min((int)(height*.12),56*k);
+        double travel=(1-BattleMotion.out(elapsed/.36))*width;
+        int split=(int)(bandHeight*.44*(1-BattleMotion.smooth((elapsed-.58)/.22)));
         c.fill(0,0,width,height,BattleEffects.alpha(0xFF272E47,.69*opacity));
         var matrices=c.getMatrices();
+        matrices.push();matrices.translate(cx,cy,0);
+        matrices.multiply(net.minecraft.util.math.RotationAxis.POSITIVE_Z.rotationDegrees(-7));
         for(int i=0;i<2;i++){
             boolean opponent=i==0;
-            int side=opponent?-1:1,y=cy+side*band/4;
+            int side=opponent?-1:1,y=opponent?-bandHeight-split:split;
             matrices.push();
-            matrices.translate(cx+side*(half+gap+travel),y,0);
-            matrices.push();
-            matrices.multiply(net.minecraft.util.math.RotationAxis.POSITIVE_Z.rotationDegrees(-7));
-            c.fillGradient(-half,-band/2,half,band/2,
+            matrices.translate(side*travel,0,0);
+            c.fillGradient(-panelWidth/2,y,panelWidth/2,y+bandHeight,
                 BattleEffects.alpha(opponent?0xFFF44156:0xFF06D8F4,opacity),
                 BattleEffects.alpha(opponent?0xFFFF875F:0xFF138BEA,opacity));
-            matrices.pop();
+            int edgeY=opponent?y:y+bandHeight-2*k;
+            c.fill(-panelWidth/2,edgeY,panelWidth/2,edgeY+2*k,
+                BattleEffects.alpha(opponent?0xFFC92E4C:0xFF176ED0,opacity*.8));
             UUID seat=opponent?topSeat():bottomSeat();
             if(seat!=null){
-                int badgeX=side*half/2,r=Math.min(band/2,13*k);
-                BattleEffects.disc(c,badgeX,0,r,BattleEffects.alpha(0xFFECFCFF,opacity));
+                int badgeX=side*panelWidth*3/10,badgeY=y+bandHeight/2;
+                int r=Math.min(bandHeight*11/20,42*k);
+                if(animationQuality!=BattleAnimationEngine.Quality.OFF)
+                    BattleEffects.glow(c,badgeX,badgeY,r*1.5,0xFFFFFFFF,opacity*.35);
+                BattleEffects.disc(c,badgeX,badgeY+2*k,r+3*k,BattleEffects.alpha(0xFF21314E,opacity*.45));
+                BattleEffects.disc(c,badgeX,badgeY,r+2*k,BattleEffects.alpha(0xFFF6FBFF,opacity));
+                BattleEffects.disc(c,badgeX,badgeY,r,BattleEffects.alpha(0xFFDAE7F4,opacity));
+                BattleEffects.arc(c,badgeX,badgeY,r+k,-2.6,1.7,2*k,BattleEffects.alpha(0xFFFFFFFF,opacity*.72));
+                BattleEffects.arc(c,badgeX,badgeY,r+k,.5,1.5,2*k,BattleEffects.alpha(0xFF6F819C,opacity*.34));
                 c.draw();
                 matrices.translate(0,0,1);
-                CardPainter.playerHead(c,seat,badgeX-r*2/3,-r*2/3,4*r/3);
-                BattleUi.centeredText(c,textRenderer,textRenderer.trimToWidth(playerName(seat),Math.max(1,half/k-4)),
-                    -side*half/4,-4*k,BattleEffects.alpha(0xFFFFFFFF,opacity),true,k);
+                if(opacity>.04){
+                    matrices.push();matrices.translate(badgeX,badgeY,0);
+                    matrices.multiply(net.minecraft.util.math.RotationAxis.POSITIVE_Z.rotationDegrees(7));
+                    float portraitScale=(float)Math.sqrt(opacity);
+                    matrices.scale(portraitScale,portraitScale,1);
+                    drawSeatPortrait(c,seat,r,opacity,k);
+                    matrices.pop();
+                }
+                // Reserve the visible glyphs, excluding the title texture's transparent padding.
+                int nameRoom=Math.max(12*k,(int)(panelWidth*.3)-r-(int)(titleWidth*.36));
+                matrices.push();matrices.translate(side*panelWidth/6,badgeY,0);
+                matrices.multiply(net.minecraft.util.math.RotationAxis.POSITIVE_Z.rotationDegrees(7));
+                double nameOpacity=opacity*BattleMotion.smooth((elapsed-.72)/.1);
+                if(nameOpacity>.02)BattleUi.centeredText(c,textRenderer,
+                    textRenderer.trimToWidth(snapshot.computer()!=null&&seat.equals(snapshot.computer().seat())?"对手":playerName(seat),Math.max(1,nameRoom/k)),
+                    0,-4*k,BattleEffects.alpha(0xFFFFFFFF,nameOpacity),true,k);
+                matrices.pop();
             }
             matrices.pop();
         }
-        double burst=Math.clamp((elapsed-.18)/.34,0,1);
-        if(animationQuality!=BattleAnimationEngine.Quality.OFF && burst>0 && burst<1)BattleEffects.ring(c,cx,cy,(12+48*BattleMotion.out(burst))*k,1,
-            BattleEffects.alpha(0xFFE7FAFF,(1-burst)*opacity));
-        if(elapsed>.24)BattleUi.centeredText(c,textRenderer,"VS",cx,cy-8*k,
-            BattleEffects.alpha(0xFFFFFFFF,opacity),true,2*k);
+        matrices.pop();
+        if(animationQuality!=BattleAnimationEngine.Quality.OFF){
+            double sparkle=BattleMotion.envelope(elapsed-.3,1.5,.2,.35)*opacity;
+            for(int i=0;i<8&&sparkle>.02;i++){
+                double twinkle=.35+.65*Math.pow(Math.sin(elapsed*8+i*1.9),2);
+                int sx=cx+(int)((i%4-1.5)*panelWidth*.18);
+                int sy=cy+(i<4?-bandHeight/2:bandHeight/2)+(i%3-1)*5*k;
+                BattleEffects.star(c,sx,sy,(2+i%3)*k,BattleEffects.alpha(0xFFFFFFFF,sparkle*twinkle*.55));
+            }
+        }
+        double arc=BattleMotion.envelope(elapsed-.03,.64,.08,.08);
+        if(animationQuality!=BattleAnimationEngine.Quality.OFF&&arc>.02){
+            double radius=Math.min(120*k,bandHeight*1.25)*(.78+.22*BattleMotion.out(elapsed/.5));
+            for(int i=0;i<2;i++){
+                double turn=BattleMotion.out(elapsed/.28);
+                double start=i*Math.PI-1.0-.7*(1-turn);
+                BattleEffects.arc(c,cx,cy,radius,start,1.05+.95*turn,9*k,BattleEffects.alpha(0xFFF9FFFF,arc*opacity));
+            }
+            double gather=BattleMotion.smooth((elapsed-.43)/.2);
+            double outer=(65-43*gather)*k,inner=(24-17*gather)*k;
+            BattleEffects.ring(c,cx,cy,(12-6*gather)*k,1,BattleEffects.alpha(0xFFF9FFFF,arc*opacity*.55));
+            BattleEffects.line(c,cx-outer,cy,cx-inner,cy,2*k,BattleEffects.alpha(0xFFF9FFFF,arc*opacity*.7));
+            BattleEffects.line(c,cx+inner,cy,cx+outer,cy,2*k,BattleEffects.alpha(0xFFF9FFFF,arc*opacity*.7));
+        }
+        if(animationQuality!=BattleAnimationEngine.Quality.OFF){
+            // The reference closes its separated bands through a brief white lens flash.
+            double burst=elapsed-.57;
+            double flash=BattleMotion.envelope(burst,.29,.1,.14)*opacity;
+            double radius=bandHeight*1.3*BattleMotion.out(burst/.12);
+            if(flash>.02){
+                BattleEffects.glow(c,cx,cy,radius*1.7,0xFFB9F5FF,flash*.9);
+                var mesh=BattleEffects.mesh(c);
+                for(int i=0;i<64;i++){
+                    double a=i*Math.PI/32,b=(i+1)*Math.PI/32;
+                    double innerA=radius*(.15+.055*Math.sin(i*2.4)),innerB=radius*(.15+.055*Math.sin((i+1)*2.4));
+                    int pale=BattleEffects.alpha(0xFFF9FFFF,flash*.94),clear=0x00F9FFFF;
+                    mesh.vertex(cx+Math.cos(a)*innerA,cy+Math.sin(a)*innerA,clear);
+                    mesh.vertex(cx+Math.cos(b)*innerB,cy+Math.sin(b)*innerB,clear);
+                    mesh.vertex(cx+Math.cos(b)*radius*.34,cy+Math.sin(b)*radius*.34,pale);
+                    mesh.vertex(cx+Math.cos(a)*radius*.34,cy+Math.sin(a)*radius*.34,pale);
+                    mesh.vertex(cx+Math.cos(a)*radius*.34,cy+Math.sin(a)*radius*.34,pale);
+                    mesh.vertex(cx+Math.cos(b)*radius*.34,cy+Math.sin(b)*radius*.34,pale);
+                    mesh.vertex(cx+Math.cos(b)*radius,cy+Math.sin(b)*radius,pale);
+                    mesh.vertex(cx+Math.cos(a)*radius,cy+Math.sin(a)*radius,pale);
+                }
+                BattleEffects.ring(c,cx,cy,radius,1,BattleEffects.alpha(0xFFFFFFFF,flash));
+            }
+            double wave=BattleMotion.envelope(burst-.03,.6,.06,.38)*opacity;
+            if(wave>.02){
+                double ring=bandHeight*(.4+1.8*BattleMotion.out((burst-.03)/.6));
+                BattleEffects.ring(c,cx,cy,ring,1,BattleEffects.alpha(0xFFD7F9FF,wave));
+                BattleEffects.ring(c,cx,cy,ring*1.08,1,BattleEffects.alpha(0xFFCAB9FF,wave*.35));
+                BattleEffects.ring(c,cx,cy,ring*.94,1,BattleEffects.alpha(0xFFFFE3A6,wave*.27));
+                var spectrum=BattleEffects.mesh(c);
+                for(int i=0;i<64;i++){
+                    double a=i*Math.PI/32,b=(i+1)*Math.PI/32,outer=ring*1.12;
+                    int rgb=0xFF000000|((int)(210+45*Math.cos(a))<<16)|((int)(210+45*Math.cos(a+2.1))<<8)|(int)(210+45*Math.cos(a+4.2));
+                    int color=BattleEffects.alpha(rgb,wave*.24),clear=rgb&0xFFFFFF;
+                    spectrum.vertex(cx+Math.cos(a)*ring,cy+Math.sin(a)*ring,color);
+                    spectrum.vertex(cx+Math.cos(b)*ring,cy+Math.sin(b)*ring,color);
+                    spectrum.vertex(cx+Math.cos(b)*outer,cy+Math.sin(b)*outer,clear);
+                    spectrum.vertex(cx+Math.cos(a)*outer,cy+Math.sin(a)*outer,clear);
+                }
+                double sparks=BattleMotion.envelope(burst-.1,.37,.04,.25)*opacity;
+                var mesh=BattleEffects.mesh(c);
+                for(int i=0;i<16&&sparks>.02;i++){
+                    double angle=i*2.399963+.16,reach=ring*(.55+(i%5)*.07);
+                    double end=reach+(3+i%4)*k,dx=Math.cos(angle),dy=Math.sin(angle),half=(.4+i%3*.16)*k;
+                    int color=BattleEffects.alpha(0xFFFFFFEA,sparks*(.65+i%3*.15));
+                    mesh.vertex(cx+dx*reach-dy*half,cy+dy*reach+dx*half,color);
+                    mesh.vertex(cx+dx*reach+dy*half,cy+dy*reach-dx*half,color);
+                    mesh.vertex(cx+dx*end,cy+dy*end,BattleEffects.alpha(color,0));
+                    mesh.vertex(cx+dx*end,cy+dy*end,BattleEffects.alpha(color,0));
+                }
+            }
+        }
+        if(elapsed>.8){
+            c.draw();matrices.push();matrices.translate(cx,cy,2);
+            net.minecraft.client.MinecraftClient.getInstance().getTextureManager().getTexture(VERSUS_TITLE).setFilter(true,false);
+            com.mojang.blaze3d.systems.RenderSystem.enableBlend();com.mojang.blaze3d.systems.RenderSystem.defaultBlendFunc();
+            c.setShaderColor(1,1,1,(float)opacity);
+            try{c.drawTexture(VERSUS_TITLE,-titleWidth/2,-titleHeight/2,titleWidth,titleHeight,0,0,256,128,256,128);}
+            finally{c.setShaderColor(1,1,1,1);com.mojang.blaze3d.systems.RenderSystem.disableBlend();}
+            matrices.pop();
+        }
     }
-    private void drawAttackRibbon(DrawContext c,PtcgLiveTableLayout l,String label,EnergyType type,double elapsed,double duration) {
-        double opacity=BattleMotion.envelope(elapsed,Math.min(duration,1.15),.10,.22);if(opacity<.02)return;
+    private void drawAttackRibbon(DrawContext c,PtcgLiveTableLayout l,String label,EnergyType type,double elapsed,double opacity) {
+        opacity*=BattleMotion.envelope(elapsed,1.10,.085,.12);
+        if(opacity<.02)return;
         var arena=l.arena();
-        int k=l.ui(),w=Math.min(arena.width()*43/100,210*k),h=28*k;
+        int k=l.ui(),w=Math.min(arena.width()*68/100,l.screenHeight()*9/10),h=Math.max(19*k,(int)Math.round(l.screenHeight()*.073));
         String text=label.replaceFirst("^(攻击：|发动招式：|使用招式：)","");
-        double slide=(1-BattleMotion.out(elapsed/.18))*Math.min(20*k,arena.width()*.04);
-        c.getMatrices().push();c.getMatrices().translate(arena.x()+arena.width()*.70+slide,l.centerY(),0);
-        c.getMatrices().multiply(net.minecraft.util.math.RotationAxis.POSITIVE_Z.rotationDegrees(-3));
-        BattleUi.round(c,-w/2,-h/2+3*k,w,h,5*k,BattleEffects.alpha(0xFF36516C,opacity*.7));
-        BattleUi.round(c,-w/2,-h/2,w,h,5*k,BattleEffects.alpha(BattleEffects.color(type),opacity));
-        c.fill(-w/2+8*k,-h/2+2*k,w/2-8*k,-h/2+3*k,BattleEffects.alpha(0xFFFFFFFF,opacity*.85));
-        BattleUi.centeredText(c,textRenderer,textRenderer.trimToWidth(text,(w-20*k)/k),0,-4*k,BattleEffects.alpha(BattleUi.INK,opacity),false,k);
+        double slide=w*(.36*(1-BattleMotion.out(elapsed/.16))+.58*BattleMotion.smooth((elapsed-.91)/.19));
+        double ribbonY=Math.min(l.screenHeight()*.685,l.handY()-h*.5-w*.087);
+        c.getMatrices().push();c.getMatrices().translate(arena.x()+arena.width()*.51+slide,ribbonY,0);
+        c.getMatrices().multiply(net.minecraft.util.math.RotationAxis.POSITIVE_Z.rotationDegrees(-10));
+        c.fill(-w/2,-h/2+3*k,w/2,h/2+4*k,BattleEffects.alpha(0xFF18263C,opacity*.94));
+        int tint=type==EnergyType.LIGHTNING?0xFFFFC800:BattleEffects.color(type);
+        c.fill(-w/2,-h/2,w/2,h/2,BattleEffects.alpha(tint,opacity));
+        double lettering=opacity*(1-BattleMotion.smooth((elapsed-.84)/.12));
+        if(lettering>.02){
+            var title=BattleUi.label(text).copy().formatted(net.minecraft.util.Formatting.BOLD);
+            int measured=textRenderer.getWidth(title);
+            float scale=Math.min(h*.093f,(w-20f*k)/Math.max(1,measured));
+            c.getMatrices().scale(scale,scale,1);
+            c.drawText(textRenderer,title,-measured/2+1,-3,BattleEffects.alpha(0xFF574A3D,lettering*.78),false);
+            c.drawText(textRenderer,title,-measured/2,-4,BattleEffects.alpha(0xFFFFFFFF,lettering),false);
+        }
         c.getMatrices().pop();
     }
-    private void drawAttackIntroduction(DrawContext context,PtcgLiveTableLayout layout,AnimatedCue animation,double seconds) {
+    private void drawAttackIntroduction(DrawContext context,PtcgLiveTableLayout layout,AnimatedCue animation,List<Placed> positions,double seconds) {
         if(animation.cue().text().contains("攻击失败"))return;
+        if(animationQuality==BattleAnimationEngine.Quality.OFF){
+            drawAttackRibbon(context,layout,animation.cue().text(),animation.type(),seconds,1);
+            return;
+        }
         var definition=attackAnimation(animation);if(definition==null)return;
         double ms=BattleAnimationEngine.attackTime(definition,seconds,attackContact(animation));
-        double reveal=definition.timeline().sample("reveal.scale",ms,0);if(reveal<.01)return;
+        double reveal=definition.timeline().sample("reveal.scale",ms,0);
+        if(reveal<.01){
+            drawAttackRibbon(context,layout,animation.cue().text(),animation.type(),ms/1000,1);
+            return;
+        }
         double dim=definition.timeline().sample("reveal.dim",ms,0);
         context.fill(0,0,width,height,BattleEffects.alpha(0xFF102032,dim));
         var arena=layout.arena();
-        int h=(int)(Math.min(Math.min(height*.72,layout.activeHeight()*3.4),arena.width()*.39/.716)*reveal),w=(int)(h*.716);
+        int stageHeight=(int)Math.min(Math.min(height*.65,layout.activeHeight()*3.4),arena.width()*.39/.716);
+        var origin=cueTarget(animation,positions);
+        double stageX=arena.x()+arena.width()*.42,stageY=height*.48;
+        int h=origin==null?(int)(stageHeight*reveal):between(origin.height(),stageHeight,reveal);
+        int w=origin==null?(int)(h*.716):between(origin.width(),(int)(stageHeight*.716),reveal);
         var matrix=context.getMatrices();matrix.push();
-        matrix.translate(arena.x()+arena.width()*.28,layout.centerY(),0);
-        matrix.multiply(net.minecraft.util.math.RotationAxis.POSITIVE_Z.rotationDegrees((float)definition.timeline().sample("reveal.tilt",ms,0)));
+        matrix.translate(origin==null?stageX:midX(origin)+(stageX-midX(origin))*reveal,
+            origin==null?stageY:midY(origin)+(stageY-midY(origin))*reveal,0);
+        matrix.multiply(net.minecraft.util.math.RotationAxis.POSITIVE_Z.rotationDegrees((float)(definition.timeline().sample("reveal.tilt",ms,0)*reveal)));
         String card=animation.cue().cardId()!=null?animation.cue().cardId():animation.previousCard();
-        flyingCard(context,card,0,0,w,h,CARD_BORDER);
-        for(int i=0;i<(animationQuality==BattleAnimationEngine.Quality.LOW?2:5);i++) {
-            double q=(ms*.0013+i*.19)%1;
-            BattleEffects.line(context,-w*.9+q*w*.5,-h*.45+i*h*.20,w*.8+q*w*.5,-h*.70+i*h*.20,
-                Math.max(1,layout.ui()),BattleEffects.alpha(0xFFF1FAFF,dim*.45));
+        var streaks=BattleEffects.mesh(context);
+        int count=animationQuality==BattleAnimationEngine.Quality.LOW?4:11;
+        for(int i=0;i<count;i++){
+            double q=(ms*(.0011+(i%3)*.00023)+i*.618)%1;
+            double x=w*(q*4-2.2),y=h*((i*.382)%1-.50)-x*.24;
+            double dx=w*(.18+(i%4)*.08),dy=-dx*.26,half=Math.max(.7,h*(.003+(i%3)*.002));
+            double light=dim*Math.sin(Math.PI*q);
+            int edge=i%3==0?0xFFE5AE:(i%3==1?0xC2DEFF:0xE5CDFF);
+            int fringe=BattleEffects.alpha(edge,light*.28),core=BattleEffects.alpha(0xFFFFFFF8,light);
+            for(int side=-1;side<=1;side+=2){
+                streaks.vertex(x-side*dx,y-side*dy,edge);streaks.vertex(x,y+side*half*2.8,fringe);
+                streaks.vertex(x,y,core);streaks.vertex(x-side*dx,y-side*dy,edge);
+                streaks.vertex(x,y,core);streaks.vertex(x,y+side*half*2.8,fringe);
+                streaks.vertex(x+side*dx,y+side*dy,edge);streaks.vertex(x+side*dx,y+side*dy,edge);
+            }
+        }
+        // The leading edge swings towards the viewer before the reading hold.
+        double turn=BattleMotion.envelope(ms/1000, .78,.20,.50);
+        var pose=new EvolutionAnimation.Pose(0,0,w,h,1,0,-39*turn,12*turn);
+        if(!EvolutionCardRenderer.drawTrainer(context,card==null?null:artwork.get(card),pose,h*1.8)){
+            matrix.multiply(net.minecraft.util.math.RotationAxis.POSITIVE_Y.rotationDegrees((float)pose.yaw()));
+            flyingCard(context,card,0,0,w,h,CARD_BORDER);
         }
         matrix.pop();
+        drawAttackRibbon(context,layout,animation.cue().text(),animation.type(),ms/1000,1);
     }
     private void drawTurnTiles(DrawContext context,PocketTableCamera camera){
         var game=snapshot.game();
-        if(animationQuality==BattleAnimationEngine.Quality.OFF || game.phase()!=MatchPhase.TURN || game.currentPlayer()==null || !PocketTableRenderer.ready())return;
-        boolean own=Objects.equals(game.currentPlayer(),bottomSeat());
+        if(!PocketTableRenderer.ready())return;
+        boolean live=layout().live();
+        if(!live&&(animationQuality==BattleAnimationEngine.Quality.OFF||game.phase()!=MatchPhase.TURN||game.currentPlayer()==null))return;
+        boolean own=game.currentPlayer()==null||Objects.equals(game.currentPlayer(),bottomSeat());
         double progress=1;
-        for(var animation:animations){
+        if(animationQuality!=BattleAnimationEngine.Quality.OFF&&game.phase()==MatchPhase.TURN)for(var animation:animations){
             var cue=animation.cue();
             if(game.turnNumber()>1 && cue.kind()==MatchPresentation.Kind.TURN && cue.seat()!=null){
                 own=Objects.equals(cue.seat(),bottomSeat());
@@ -1982,7 +2890,8 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
                 break;
             }
         }
-        if(camera!=null)PocketTableRenderer.turnTiles(camera,progress,own);
+        if(live)PocketTableRenderer.matTurn(progress,own);
+        else if(camera!=null)PocketTableRenderer.turnTiles(camera,progress,own);
         else PocketTableRenderer.flatTurnTiles(context,layout(),progress,own,animationQuality);
     }
     private void drawSceneAnnouncement(DrawContext context,PtcgLiveTableLayout layout,String label,
@@ -1992,6 +2901,10 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
                 snapshot.game().turnNumber(),label.equals("你的回合"),elapsed,duration);return;
         }
         double a=BattleMotion.envelope(elapsed,duration,.18,.30);if(a<4/255.0)return;
+        if(kind==MatchPresentation.Kind.CHECKUP){
+            drawTopNotice(context,layout,label,null,a);
+            return;
+        }
         boolean result=kind==MatchPresentation.Kind.RESULT,won=label.equals("胜利");
         if(result)BattleSceneEffects.result(context,layout.arena(),elapsed,won);
         else BattleSceneEffects.sweep(context,layout.arena(),elapsed,duration,BattleSceneEffects.CYAN);
@@ -2012,16 +2925,28 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
         drawnCards.keySet().retainAll(animations);
         if(currentOverlay()!=null||cardPanel!=null||popup!=null||pileView!=null||menuOpen){drawCompactFeedback(context,layout);return;}
         double intro=(now-introStarted)/1e9;
-        if(introStarted!=0&&intro<1.2&&animations.stream().noneMatch(a->a.cue().kind()==MatchPresentation.Kind.TURN))
+        if(introStarted!=0&&intro<OPENING_VERSUS_NS/1e9&&animations.stream().noneMatch(a->a.cue().kind()==MatchPresentation.Kind.TURN))
             drawOpeningVersus(context,layout,intro);
         int k=layout.ui();
         var positions=boardPlacements();
         // Departing targets belong underneath every hit layer, even when their
         // leave event is later in the same already-confirmed event batch.
-        for(var animation:animations)if(!tableMode()&&now<animation.started()&&animation.cue().kind()==MatchPresentation.Kind.LEAVE){
+        for(var animation:animations)if(now<animation.started()&&animation.cue().kind()==MatchPresentation.Kind.LEAVE){
             var old=previousCueTarget(animation);
-            if(old!=null)flyingCard(context,animation.cue().cardId(),midX(old),midY(old),old.width(),old.height(),CARD_BORDER);
+            if(old==null)continue;
+            if(!tableMode())flyingCard(context,animation.cue().cardId(),midX(old),midY(old),old.width(),old.height(),CARD_BORDER);
+            if(animation.defeatedByDamage()!=null){
+                var conditions=animation.defeatedByDamage().conditions();
+                boolean poisoned=conditions.contains(SpecialCondition.POISONED);
+                if(poisoned)BattleSceneEffects.poisonBadge(context,old,.47);
+                boolean burned=conditions.contains(SpecialCondition.BURNED);
+                if(burned)BattleSceneEffects.burnBadge(context,old,.47,poisoned);
+                for(var condition:conditions)if(condition!=SpecialCondition.POISONED&&condition!=SpecialCondition.BURNED)
+                    BattleSceneEffects.positionalBadge(context,old,.48,0,(poisoned?1:0)+(burned?1:0),condition);
+                drawProjectedHp(context,old,animation.defeatedByDamage(),animation.previousDamage(),k,now);
+            }
         }
+        AnimatedCue devolutionNotice=null;
         for (var animation:animations) {
             var cue=animation.cue();
             if(now<animation.started())continue;
@@ -2057,6 +2982,7 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
             }
             if (cue.kind()==MatchPresentation.Kind.PLAY || cue.kind()==MatchPresentation.Kind.EVOLVE || cue.kind()==MatchPresentation.Kind.DEVOLVE
                 || cue.kind()==MatchPresentation.Kind.STADIUM) {
+                if(cue.kind()==MatchPresentation.Kind.DEVOLVE)devolutionNotice=animation;
                 drawPublicCardCue(context,layout,animation,positions,elapsed);
                 continue;
             }
@@ -2068,13 +2994,9 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
                 drawPrizeCue(context,layout,cue,elapsed);
                 continue;
             }
-            if (cue.kind()==MatchPresentation.Kind.ATTACK || cue.kind()==MatchPresentation.Kind.ABILITY
-                || cue.kind()==MatchPresentation.Kind.KNOCKOUT) {
-                // Settlement marker; each confirmed departing stack has its own visual cue.
-                if(cue.kind()==MatchPresentation.Kind.KNOCKOUT)continue;
+            if (cue.kind()==MatchPresentation.Kind.ATTACK || cue.kind()==MatchPresentation.Kind.ABILITY) {
                 if(cue.kind()==MatchPresentation.Kind.ATTACK) {
-                    drawAttackIntroduction(context,layout,animation,(now-animation.started())/1e9);
-                    drawAttackRibbon(context,layout,cue.text(),animation.type(),elapsed,feedbackDuration(cue)/1e9);
+                    drawAttackIntroduction(context,layout,animation,positions,(now-animation.started())/1e9);
                     continue;
                 }
                 drawAbilityCue(context,layout,animation,positions,elapsed*1000);
@@ -2110,25 +3032,76 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
                             }
                         } else if((animation.type()==EnergyType.FIRE||animation.type()==EnergyType.WATER)&&definition.timeline().hasTrack("burst.shell")) {
                             ElementalImpactRenderer.draw(context,definition,animation.type(),midX(target),midY(target),size,(now-animation.started())/1e9,animationQuality);
-                        } else BattleEffects.attackImpact(context,midX(target),midY(target),size,elapsed,animation.type(),animationQuality);
+                        } else {
+                            BattleEffects.attackImpact(context,midX(target),midY(target),size,elapsed,animation.type(),animationQuality,spreadDamage(animation));
+                            if (animation.repeatColorlessHit())
+                                BattleEffects.repeatedStrikeShell(context,midX(target),midY(target),size,(now-animation.started())/1e9);
+                        }
                     }
                 }
                 else if(!checkupDamage(cue)&&animationQuality!=BattleAnimationEngine.Quality.OFF)
                     BattleEffects.counterImpact(context,midX(target),midY(target),target.width(),elapsed);
                 color=0xFFFFFFFF;
             }
-            if(cue.kind()==MatchPresentation.Kind.HEAL&&animationQuality!=BattleAnimationEngine.Quality.OFF)
-                BattleSceneEffects.heal(context,midX(target),midY(target),target.width(),elapsed);
             if(cue.kind()==MatchPresentation.Kind.DAMAGE||cue.kind()==MatchPresentation.Kind.HEAL)continue;
             BattleUi.centeredText(context,textRenderer,textRenderer.trimToWidth(label,Math.max(40,target.width()+24)),
                 midX(target),Math.min(height-10*k,y+offset),color,true,k);
         }
         visibleNumberTargets.clear();
+        if(devolutionNotice!=null)drawDevolutionNotice(context,layout,devolutionNotice,
+            cueTarget(devolutionNotice,positions),animationElapsed(devolutionNotice,now));
         for(int i=animations.size()-1;i>=0;i--)
             drawFeedbackNumber(context,layout,animations.get(i),positions,now);
     }
     private static boolean checkupDamage(MatchPresentation.Cue cue){
         return cue.kind()==MatchPresentation.Kind.DAMAGE&&(cue.text().equals("中毒伤害")||cue.text().equals("灼伤伤害"));
+    }
+    private static boolean poisonApplied(MatchPresentation.Cue cue){
+        return cue.kind()==MatchPresentation.Kind.STATUS&&cue.text().equals("中毒·附加");
+    }
+    private static boolean burnApplied(MatchPresentation.Cue cue){
+        return cue.kind()==MatchPresentation.Kind.STATUS&&cue.text().equals("灼伤·附加");
+    }
+    private int visibleConditionMask(PokemonView pokemon,long now){
+        int conditionMask=0;
+        for(var condition:pokemon.conditions())conditionMask|=1<<condition.ordinal();
+        for(int i=animations.size()-1;i>=0;i--){
+            var a=animations.get(i);
+            if(a.cue().kind()!=MatchPresentation.Kind.STATUS||!pokemon.pokemonId().equals(a.cue().pokemon()))continue;
+            if(now>=a.started()){
+                var hidden=positionalStatus(a.cue());
+                if(hidden!=null&&now<a.started()+animationDuration(a)){
+                    conditionMask&=~(1<<hidden.ordinal());continue;
+                }
+                if(!((poisonApplied(a.cue())||burnApplied(a.cue()))&&now<a.started()+animationDuration(a)))continue;
+            }
+            for(var condition:CONDITIONS)if(a.cue().text().startsWith(MatchPresentation.conditionName(condition))){
+                int bit=1<<condition.ordinal();
+                if(a.cue().text().endsWith("附加"))conditionMask&=~bit;
+                if(a.cue().text().endsWith("解除"))conditionMask|=bit;
+                break;
+            }
+        }
+        return conditionMask;
+    }
+    private static boolean clearsStatus(MatchPresentation.Cue cue){
+        return cue.kind()==MatchPresentation.Kind.STATUS&&cue.text().endsWith("·解除");
+    }
+    private static SpecialCondition positionalStatus(MatchPresentation.Cue cue){
+        if(cue.kind()!=MatchPresentation.Kind.STATUS)return null;
+        if(cue.text().startsWith("睡眠·"))return SpecialCondition.ASLEEP;
+        if(cue.text().startsWith("麻痹·"))return SpecialCondition.PARALYZED;
+        if(cue.text().startsWith("混乱·"))return SpecialCondition.CONFUSED;
+        return null;
+    }
+    private static boolean poisonDamage(MatchPresentation.Cue cue){
+        return cue.kind()==MatchPresentation.Kind.DAMAGE&&cue.text().equals("中毒伤害");
+    }
+    private static boolean burnDamage(MatchPresentation.Cue cue){
+        return cue.kind()==MatchPresentation.Kind.DAMAGE&&cue.text().equals("灼伤伤害");
+    }
+    private static double checkupNumberOpacity(MatchPresentation.Cue cue,double elapsed){
+        return burnDamage(cue)?BattleMotion.envelope(elapsed,.88,.035,.065):BattleMotion.numberOpacity(elapsed);
     }
     private static boolean usesCardSizedHit(EnergyType type){
         return type!=null&&switch(type){
@@ -2136,15 +3109,25 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
             default -> false;
         };
     }
+    private boolean spreadDamage(AnimatedCue animation){
+        for(var other:animations)if(other!=animation&&other.batch()==animation.batch()
+            &&other.started()==animation.started()&&other.type()==animation.type()
+            &&other.cue().kind()==MatchPresentation.Kind.DAMAGE&&other.cue().text().startsWith("招式伤害·")
+            &&!Objects.equals(other.cue().pokemon(),animation.cue().pokemon()))return true;
+        return false;
+    }
     private double damagePopupMs(AnimatedCue animation){
         var d=attackAnimation(animation);
         if(animation.type()==EnergyType.LIGHTNING)return d.electric().damagePopupMs();
         double delay=animation.type()==null?0:switch(animation.type()){
             case COLORLESS -> BattleEffects.COLORLESS_POPUP_MS;
-            case DARKNESS, FIGHTING, METAL -> 150;
-            case DRAGON -> 175;
-            case GRASS -> 130;
-            case PSYCHIC, FAIRY -> 230;
+            case DARKNESS -> 120;
+            case METAL -> 150;
+            case FIGHTING -> 170;
+            case DRAGON -> 116;
+            case GRASS -> 200;
+            case PSYCHIC -> 170;
+            case FAIRY -> 116;
             default -> 0;
         };
         return d.timeline().sample("number.delayMs",0,delay);
@@ -2153,25 +3136,35 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
         double ms=(now-animation.started())/1e6;
         if(ms<0)return 0;
         if(animation.cue().kind()==MatchPresentation.Kind.HEAL)
-            return BattleMotion.smooth((animationElapsed(animation,now)-.52)/.29);
-        if(checkupDamage(animation.cue()))return BattleMotion.smooth((animationElapsed(animation,now)-.55)/.25);
+            return BattleSceneEffects.healHpProgress(ms/1000);
+        if(poisonDamage(animation.cue()))return BattleMotion.smooth((ms-750)/230);
+        if(burnDamage(animation.cue()))return BattleMotion.smooth((ms-805)/260);
         if(!animation.cue().text().startsWith("招式伤害·"))return 1;
+        if (animation.repeatColorlessHit()) return BattleMotion.smooth((ms-850)/350);
         var d=attackAnimation(animation);
         if(usesCardSizedHit(animation.type())&&!d.timeline().hasTrack("hp.startMs")&&!d.timeline().hasTrack("hp.endMs")){
             double start=switch(animation.type()){
-                case GRASS -> 305;
-                case METAL -> 395;
-                case PSYCHIC, FAIRY -> 475;
+                case GRASS, PSYCHIC, FIGHTING, DARKNESS, METAL, DRAGON, FAIRY -> 800;
+                case COLORLESS -> 325;
                 default -> 570;
             };
-            return BattleMotion.smooth((ms-start)/230);
+            double duration=switch(animation.type()){
+                case GRASS, PSYCHIC, METAL, DRAGON, FAIRY -> 400;
+                case DARKNESS -> 270;
+                case COLORLESS -> 75;
+                default -> 230;
+            };
+            return BattleMotion.smooth((ms-start)/duration);
         }
         return animation.type()==EnergyType.LIGHTNING?d.electric().hpProgress(ms):BattleMotion.hpProgress(d.timeline(),ms);
     }
     private double hitNumberOpacity(AnimatedCue animation,long now){
         double ms=(now-animation.started())/1e6;
         return animation.type()==EnergyType.LIGHTNING?attackAnimation(animation).electric().numberOpacity(ms)
-            :BattleMotion.numberOpacity((ms-damagePopupMs(animation))/1000);
+            :BattleMotion.numberOpacity((ms-damagePopupMs(animation))/1000,
+                animation.type()==EnergyType.GRASS||animation.type()==EnergyType.WATER
+                    ||animation.type()==EnergyType.PSYCHIC||animation.type()==EnergyType.COLORLESS||animation.type()==EnergyType.FAIRY||animation.type()==EnergyType.METAL
+                    ||animation.type()==EnergyType.DRAGON?.016:.05);
     }
     private void drawFeedbackNumber(DrawContext context,PtcgLiveTableLayout layout,AnimatedCue animation,List<Placed> positions,long now){
         var cue=animation.cue();
@@ -2183,29 +3176,37 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
         double rise=cue.kind()==MatchPresentation.Kind.DAMAGE&&cue.text().startsWith("招式伤害·")
             ?attackAnimation(animation).timeline().sample("number.rise",0,usesCardSizedHit(animation.type())?0:10):10;
         boolean heal=cue.kind()==MatchPresentation.Kind.HEAL;
-        int k=layout.ui(),y=midY(target)-(int)(BattleMotion.out(Math.max(0,elapsed)/1.1)*(heal?0:rise)*k);
+        boolean checkup=checkupDamage(cue);
+        boolean confusion=cue.text().equals("混乱伤害");
+        boolean conditionDamage=checkup||confusion;
+        int k=layout.ui(),y=midY(target)-(int)(BattleMotion.out(Math.max(0,elapsed)/1.1)*(heal||conditionDamage?0:rise)*k);
         boolean electric=cue.kind()==MatchPresentation.Kind.DAMAGE&&animation.type()==EnergyType.LIGHTNING&&cue.text().startsWith("招式伤害·");
         boolean elemental=cue.kind()==MatchPresentation.Kind.DAMAGE&&(animation.type()==EnergyType.FIRE||animation.type()==EnergyType.WATER
             ||usesCardSizedHit(animation.type()))&&cue.text().startsWith("招式伤害·");
         double hitMs=(now-animation.started())/1e6;
-        double opacity=electric?attackAnimation(animation).electric().numberOpacity(hitMs):BattleMotion.numberOpacity(elapsed);if(opacity<4/255.0)return;
+        double opacity=heal?BattleSceneEffects.healNumberOpacity(elapsed):checkup?checkupNumberOpacity(cue,elapsed):electric||elemental?hitNumberOpacity(animation,now):BattleMotion.numberOpacity(elapsed);
+        if(opacity<4/255.0)return;
         visibleNumberTargets.add(cue.pokemon());
         var matrices=context.getMatrices();matrices.push();matrices.translate(midX(target),Math.min(height-10*k,y),0);
         float scale=(float)(electric?attackAnimation(animation).electric().numberScale(hitMs)*1.2:BattleMotion.numberScale(elapsed));
-        boolean checkup=checkupDamage(cue);
-        float cardScale=elemental||checkup||heal?target.width()/50f:k;
-        var number=Text.literal((cue.kind()==MatchPresentation.Kind.HEAL?"+":"")+cue.amount())
+        boolean fireHit=elemental&&animation.type()==EnergyType.FIRE;
+        boolean waterHit=elemental&&animation.type()==EnergyType.WATER;
+        boolean dragonHit=elemental&&animation.type()==EnergyType.DRAGON&&!spreadDamage(animation);
+        boolean largeHitNumber=fireHit||waterHit||dragonHit||(elemental&&animation.type()==EnergyType.COLORLESS);
+        float cardScale=elemental||conditionDamage||heal?target.width()/(largeHitNumber?44f:50f):k;
+        var number=Text.literal(Integer.toString(cue.amount()))
             .styled(style->style.withFont(net.minecraft.util.Identifier.of("ptcglive_mc","battle_numbers")));
         int numberWidth=textRenderer.getWidth(number);
         float fittedScale=Math.min(scale*cardScale,target.width()/(float)(numberWidth+3));
         matrices.scale(fittedScale,fittedScale,1);
-        int left=-numberWidth/2,numberY=electric||elemental||checkup||heal?-textRenderer.fontHeight/2:0,outline=BattleEffects.alpha(electric?0xFF494738:0xFF233747,opacity);
-        if(checkup) {
+        int left=-numberWidth/2,numberY=electric||elemental||conditionDamage||heal?-textRenderer.fontHeight/2:0;
+        int outline=BattleEffects.alpha(electric?0xFF494738:fireHit?0xFF714922:0xFF233747,opacity);
+        if(conditionDamage) {
             boolean poison=cue.text().equals("中毒伤害");
-            String label=poison?"中毒":"灼伤";
+            String label=confusion?"混乱":poison?"中毒":"灼伤";
             int half=textRenderer.getWidth(label)/2+3,top=numberY-textRenderer.fontHeight-3;
-            BattleUi.round(context,-half,top,half*2,numberY-top-1,3,
-                BattleEffects.alpha(poison?0xFF904DB1:0xFFBE4431,opacity));
+            if(poison||confusion)BattleUi.round(context,-half,top,half*2,numberY-top-1,3,BattleEffects.alpha(confusion?0xFF397645:0xFF904DB1,opacity));
+            else BattleSceneEffects.burnLabel(context,half,top,numberY-top-1,opacity);
             BattleUi.centeredText(context,textRenderer,label,0,top+1,BattleEffects.alpha(0xFFFFFFFF,opacity),false,1);
         }
         for(int dx=-1;dx<=1;dx++)for(int dy=-1;dy<=1;dy++)if(dx!=0||dy!=0)context.drawText(textRenderer,number,left+dx,numberY+dy,outline,false);
@@ -2304,7 +3305,12 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
             case DRAW -> "抽牌 +"+cue.amount();
             case PLAY -> cue.text().equals("能量附着")?"附能":cue.pokemon()==null?"训练家出牌":"宝可梦登场";
             case EVOLVE -> "进化";
-            case DEVOLVE -> "退化";
+            case DEVOLVE -> {
+                if(cue.cardId()==null)yield "宝可梦退化";
+                var print=ART.get(cue.cardId());
+                String result=print==null?name(cue.cardId()):print.nameZh();
+                yield result==null||result.isBlank()||result.equals(cue.cardId())?"宝可梦退化":"退化为 "+result;
+            }
             case STADIUM -> cue.cardId()==null?"场地离场":"场地更新";
             case MOVE -> cue.text();
             case LEAVE -> cue.text();
@@ -2326,30 +3332,40 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
         int pending=0;
         for(var a:animations){
             var cue=a.cue();
-            if(!DrawCardAnimation.deal(cue)||!Objects.equals(cue.seat(),seat))continue;
+            boolean opening=DrawCardAnimation.deal(cue);
+            if(!DrawCardAnimation.draw(cue)||!Objects.equals(cue.seat(),seat))continue;
             double elapsed=(frameNow-a.started())/1e6;
+            boolean own=Objects.equals(seat,snapshot.game().viewingSeat());
             for(int i=0;i<cue.amount();i++)
-                if(elapsed<DrawCardAnimation.launchMs(cue,false,i)+(hand?DrawCardAnimation.HIDDEN_MS:0))pending++;
+                if(elapsed<DrawCardAnimation.launchMs(cue,own,i)+(hand?(own&&!opening?DrawCardAnimation.REVEAL_MS:DrawCardAnimation.HIDDEN_MS):0))pending++;
         }
         return pending;
     }
-    private Rect drawStage(){
-        int h=(int)Math.min(height*.47,width*.75/CARD_ASPECT),w=(int)(h*CARD_ASPECT);
+    private Rect drawStage(int count){
+        int h=(int)Math.min(height*(count==1?.47:.60),width*.75/CARD_ASPECT),w=(int)(h*CARD_ASPECT);
         return new Rect((width-w)/2,(height-h)/2,w,h);
     }
     private Rect drawnHandTarget(PtcgLiveTableLayout layout,AnimatedCue animation){
         return drawnHandTarget(layout,animation,0);
     }
+    private List<MatchRegionModel.Card> drawHandPage(AnimatedCue animation,int index){
+        var cards=zone(snapshot.game().viewingSeat(),":hand").cards();
+        var revealed=drawnCards.getOrDefault(animation,List.of());
+        if(!DrawCardAnimation.deal(animation.cue())&&index+1<revealed.size()){
+            var future=new HashSet<String>();
+            for(int i=index+1;i<revealed.size();i++)future.add("hand:"+revealed.get(i).instanceId());
+            cards=cards.stream().filter(c->!future.contains(c.key())).toList();
+        }
+        int offset=Math.clamp(handOffset,0,Math.max(0,cards.size()-10));
+        return cards.subList(offset,Math.min(cards.size(),offset+10));
+    }
     private Rect drawnHandTarget(PtcgLiveTableLayout layout,AnimatedCue animation,int index){
         var revealed=drawnCards.getOrDefault(animation,List.of());
         var card=index<revealed.size()?revealed.get(index):null;
         if(card!=null){
-            var cards=zone(snapshot.game().viewingSeat(),":hand").cards();
-            var future=revealed.subList(index+1,revealed.size());
-            if(!future.isEmpty())cards=cards.stream().filter(c->future.stream().noneMatch(f->c.key().equals("hand:"+f.instanceId()))).toList();
-            int offset=Math.clamp(handOffset,0,Math.max(0,cards.size()-10)),size=Math.min(10,cards.size()-offset);
-            for(int i=0;i<size;i++)if(cards.get(offset+i).key().equals("hand:"+card.instanceId()))
-                return new Rect(layout.handRow(size).x(i),layout.handY(),layout.activeWidth(),layout.activeHeight());
+            var cards=drawHandPage(animation,index);
+            for(int i=0;i<cards.size();i++)if(cards.get(i).key().equals("hand:"+card.instanceId()))
+                return layout.handSlot(i,cards.size(),false);
         }
         return centeredRect(handAnchor(layout,animation.cue().seat()),layout.benchWidth()*2/3,layout.benchHeight()*2/3);
     }
@@ -2366,12 +3382,18 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
             var deck=pileAnchor(layout,cue.seat(),MatchPresentation.Kind.SHUFFLE);
             var target=drawnHandTarget(layout,animation,i);
             if(!own&&DrawCardAnimation.deal(cue)){
-                int step=Math.min(target.width()/2,width/Math.max(1,cue.amount()*2));
-                int x=target.x()+(2*i+1-cue.amount())*step/2;
-                target=new Rect(x,Math.max(target.y(),deck.height()/3),target.width(),target.height());
+                target=opponentHandTarget(layout,i);
+            }else if(!own&&player(cue.seat())!=null){
+                target=opponentHandTarget(layout,Math.clamp(player(cue.seat()).handSize()-cue.amount()+i,0,6));
             }
-            var pose=DrawCardAnimation.pose(deck,drawStage(),target,revealAtCenter,ms);
-            if(!own&&DrawCardAnimation.deal(cue)){
+            var pose=DrawCardAnimation.deal(cue)?DrawCardAnimation.dealPose(deck,target,own,ms)
+                :DrawCardAnimation.pose(deck,drawStage(cue.amount()),target,revealAtCenter,ms,DrawCardAnimation.single(cue));
+            if(layout.live()){
+                double rotation=own?layout.handRotation(target):0;
+                double settle=BattleMotion.smooth((ms/(DrawCardAnimation.duration(revealAtCenter)/1e6)-.6)/.4);
+                pose=new EvolutionAnimation.Pose(pose.x(),pose.y(),pose.width(),pose.height(),pose.flip(),pose.tilt()+rotation*settle,pose.yaw(),pose.pitch());
+            }
+            if(!own&&DrawCardAnimation.deal(cue)&&!layout.live()){
                 double roll=Math.toRadians(pose.tilt());
                 double halfHeight=(Math.abs(Math.sin(roll))*pose.width()+Math.abs(Math.cos(roll))*pose.height())*.5;
                 double safeY=Math.max(pose.y(),halfHeight+2*layout.ui());
@@ -2448,7 +3470,7 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
             var lifted=DevolutionAnimation.lifted(target,ms);
             String card=DevolutionAnimation.previous(ms)&&animation.previousCard()!=null?animation.previousCard():cue.cardId();
             var logical=tableMode()?logicalPlacements().stream().filter(p->p.card().key().equals("field:"+cue.pokemon())).findFirst().orElse(null):null;
-            if(logical!=null)PocketTableRenderer.inspect(context,camera(),tablePose(logical,false),artwork.get(card),lifted,DevolutionAnimation.lift(ms)*.3);
+            if(logical!=null)PocketTableRenderer.inspect(context,camera(),tablePose(logical,false),artwork.get(card),lifted,DevolutionAnimation.lift(ms),false);
             else flyingCard(context,card,midX(lifted),midY(lifted),lifted.width(),lifted.height(),CARD_BORDER);
             if(animationQuality!=BattleAnimationEngine.Quality.OFF)
                 DevolutionAnimation.draw(BattleEffects.mesh(context),lifted,ms,animationQuality==BattleAnimationEngine.Quality.LOW);
@@ -2494,20 +3516,21 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
             AbilityAnimation.banner(context,textRenderer,new Rect(width/2-55,height/2,110,1),a.cue().text(),ms,width);
             return;
         }
-        var focus=AbilityAnimation.focus(target,ms);
+        var cam=tableMode()&&a.previousLogical()!=null?camera():null;
+        var origin=cam==null?null:cam.card(a.previousLogical(),previousLayout(a));
+        var focus=origin==null?target:cam.bounds(origin);
         if(animationQuality!=BattleAnimationEngine.Quality.OFF){
-            context.fill(0,0,width,height,BattleEffects.alpha(0xFF172336,AbilityAnimation.opacity(ms)*.34));
+            context.fill(0,0,width,height,BattleEffects.alpha(0xFF03040A,AbilityAnimation.dim(ms)));
             context.draw();
             // Keep the dimmed color, but do not let its full-screen depth hide the later HUD.
             com.mojang.blaze3d.systems.RenderSystem.clear(256,false);
         }
-        AbilityAnimation.backlight(context,focus,ms,animationQuality);
-        if(ms<AbilityAnimation.LAND_MS){
-            if(tableMode()&&a.previousLogical()!=null)
-                PocketTableRenderer.inspect(context,camera(),camera().card(a.previousLogical(),previousLayout(a)),artwork.get(card),focus,AbilityAnimation.lift(ms));
+        if(ms<AbilityAnimation.SOURCE_END_MS){
+            if(origin!=null)
+                PocketTableRenderer.inspect(context,cam,origin,artwork.get(card),focus,0,false);
             else flyingCard(context,card,midX(focus),midY(focus),focus.width(),focus.height(),CARD_BORDER);
         }
-        AbilityAnimation.foreground(context,focus,ms,animationQuality);
+        AbilityAnimation.foreground(context,focus,cam,origin,ms,animationQuality);
         AbilityAnimation.banner(context,textRenderer,focus,a.cue().text(),ms,width);
     }
     private void drawQueuedStadium(DrawContext context,PtcgLiveTableLayout layout){
@@ -2527,23 +3550,33 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
             var old=a.stadium().card();var parked=cue.cardId()==null||rejected?target:StadiumAnimation.parked(target,ms);
             double progress=StadiumAnimation.exit(cue,ms,rejected);
             var destination=pileAnchor(layout,old.ownerId(),a.stadium().lost()?MatchPresentation.Kind.LOST:MatchPresentation.Kind.DISCARD);
-            var pose=StadiumAnimation.flight(parked,destination,progress);
-            if(tableMode()&&progress==0){
+            boolean dissolve=cue.cardId()!=null&&!rejected&&!a.stadium().lost()&&ms>=StadiumAnimation.exitStart(cue);
+            double elapsed=ms-StadiumAnimation.exitStart(cue);
+            double face=dissolve?StadiumAnimation.departingFace(elapsed):1;
+            if(tableMode()&&(progress==0||dissolve)){
                 var origin=camera().card(StadiumAnimation.slot(layout),layout);
                 double shift=cue.cardId()==null||rejected?0:-origin.width()*.8*StadiumAnimation.appear(ms);
-                PocketTableRenderer.inspect(context,camera(),origin.move(shift,0,0),artwork.get(old.definitionId()),parked,0);
-            }else flyingCard(context,old.definitionId(),(int)pose.x(),(int)pose.y(),(int)pose.width(),(int)pose.height(),CARD_BORDER);
-            if(animationQuality!=BattleAnimationEngine.Quality.OFF&&progress>0&&progress<.5)
-                BattleSceneEffects.landing(context,parked,(ms-StadiumAnimation.exitStart(cue,rejected))/1000,BattleSceneEffects.CYAN);
+                var parkedPose=origin.move(shift,0,0);
+                if(dissolve)parked=camera().bounds(parkedPose);
+                if(face>.01)PocketTableRenderer.inspect(context,camera(),parkedPose.scale(face),artwork.get(old.definitionId()),parked,0);
+            }else if(face>.01){
+                var pose=StadiumAnimation.flight(parked,destination,dissolve?0:progress);
+                flyingCard(context,old.definitionId(),(int)pose.x(),(int)pose.y(),Math.max(1,(int)(pose.width()*face)),Math.max(1,(int)(pose.height()*face)),CARD_BORDER);
+            }
+            if(animationQuality!=BattleAnimationEngine.Quality.OFF){
+                if(dissolve)drawStadiumDepartureLight(context,parked,destination,elapsed);
+                else if(progress>0&&progress<.5)BattleSceneEffects.landing(context,parked,(ms-StadiumAnimation.exitStart(cue,rejected))/1000,BattleSceneEffects.CYAN);
+            }
         }
         if(cue.cardId()==null)return;
         boolean opponent=Objects.equals(cue.seat(),topSeat());
         int h=(int)Math.min(height*.44,width*.72/CARD_ASPECT),w=Math.round(h*CARD_ASPECT);
         var center=new Rect(width/2-w/2,height/2-h/2,w,h);
         if(ms<StadiumAnimation.APPEAR_MS){
-            if(TrainerPlayAnimation.timeline(cue.cardId()).sample("card.visible",TrainerPlayAnimation.flashTime(cue.cardId(),ms,opponent),0)>.5){
-                var pose=TrainerPlayAnimation.pose(handAnchor(layout,cue.seat()),center,opponent,cue.cardId(),ms);
-                if(!EvolutionCardRenderer.drawTrainer(context,artwork.get(cue.cardId()),pose,TrainerPlayAnimation.focal(cue.cardId(),center,pose,ms)))
+            double poseMs=StadiumAnimation.revealPoseMs(ms,opponent);
+            if(poseMs>=0&&TrainerPlayAnimation.timeline(cue.cardId()).sample("card.visible",TrainerPlayAnimation.flashTime(cue.cardId(),ms,opponent),0)>.5){
+                var pose=TrainerPlayAnimation.pose(handAnchor(layout,cue.seat()),center,opponent,cue.cardId(),poseMs);
+                if(!EvolutionCardRenderer.drawTrainer(context,artwork.get(cue.cardId()),pose,TrainerPlayAnimation.focal(cue.cardId(),center,pose,poseMs)))
                     tiltedCard(context,pose.front()?cue.cardId():null,(int)pose.x(),(int)pose.y(),pose.drawnWidth(),(int)pose.height(),CARD_BORDER,pose.tilt());
             }
             TrainerPlayAnimation.flash(context,center,cue.cardId(),ms,opponent,animationQuality);
@@ -2554,13 +3587,33 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
                 var pose=StadiumAnimation.flight(center,destination,StadiumAnimation.rejectedFlight(ms));
                 flyingCard(context,card.definitionId(),(int)pose.x(),(int)pose.y(),(int)pose.width(),(int)pose.height(),CARD_BORDER);
             }
-        }else{
-            double p=StadiumAnimation.appear(ms),scale=.18+.82*p+.13*Math.sin(Math.PI*p);
-            if(tableMode())PocketTableRenderer.inspect(context,camera(),camera().card(StadiumAnimation.slot(layout),layout).scale(scale),artwork.get(cue.cardId()),target,0);
-            else flyingCard(context,cue.cardId(),midX(target),midY(target),(int)(target.width()*scale),(int)(target.height()*scale),CARD_BORDER);
+        }else if(ms>=StadiumAnimation.FIELD_ENTER_MS){
+            double lift=StadiumAnimation.fieldLift(ms),scale=1+.09*lift;
+            if(tableMode()){
+                var cam=camera();var rest=cam.card(StadiumAnimation.slot(layout),layout);
+                PocketTableRenderer.inspect(context,cam,StadiumAnimation.fieldPose(cam,rest,opponent,lift),artwork.get(cue.cardId()),target,0);
+            }else flyingCard(context,cue.cardId(),midX(target)+(int)Math.round(target.width()*(opponent?.13:-.14)*lift),
+                midY(target)-(int)Math.round(target.height()*(opponent?.34:.22)*lift),(int)Math.round(target.width()*scale),(int)Math.round(target.height()*scale),CARD_BORDER);
         }
-        if(!rejected&&animationQuality!=BattleAnimationEngine.Quality.OFF&&ms>=StadiumAnimation.APPEAR_MS&&ms<2500)
-            BattleSceneEffects.landing(context,target,(ms-StadiumAnimation.APPEAR_MS)/1000,0xFF72F838);
+        if(!rejected&&animationQuality!=BattleAnimationEngine.Quality.OFF&&ms>=StadiumAnimation.LAND_MS&&ms<2500)
+            BattleSceneEffects.landing(context,target,(ms-StadiumAnimation.LAND_MS)/1000,0xFF92FFF1);
+    }
+    private void drawStadiumDepartureLight(DrawContext context,Rect parked,Rect destination,double elapsed){
+        double light=StadiumAnimation.departingLight(elapsed),mote=StadiumAnimation.departingMote(elapsed);
+        int x=midX(parked),y=midY(parked);double radius=parked.width();
+        if(light>.01){
+            var mesh=BattleEffects.mesh(context);
+            BattleEffectMesh.glow(mesh,x,y,radius*1.22,radius*.99,BattleEffects.alpha(0xFF59FFF4,light));
+            BattleEffectMesh.glow(mesh,x,y,radius*.68,radius*.54,BattleEffects.alpha(0xFFC7FFF5,light));
+            double pulse=Math.max(0,1-Math.abs(elapsed-234)/114);
+            BattleEffectMesh.ring(mesh,x,y,radius*(.35+.28*(1-pulse)),.84,Math.max(.7,radius*.033),
+                BattleEffects.alpha(0xFF83FEF3,.55*pulse));
+        }
+        if(mote>0&&mote<1){
+            var point=StadiumAnimation.flight(parked,destination,mote);
+            double opacity=Math.sin(Math.PI*mote);
+            BattleEffects.glow(context,(int)point.x(),(int)point.y(),radius*.20,0xFF86FFF0,opacity);
+        }
     }
     private boolean entryReveal(MatchPresentation.Cue cue){
         return PokemonEntryAnimation.reveal(cue,Objects.equals(cue.seat(),topSeat()));
@@ -2573,6 +3626,11 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
             return;
         }
         if(PokemonEntryAnimation.setupReveal(cue)){
+            var placed=tableMode()?logicalPlacements().stream().filter(p->p.card().key().equals("field:"+cue.pokemon())).findFirst().orElse(null):null;
+            if(placed!=null){
+                PocketTableRenderer.openingFlip(context,camera(),tablePose(placed,false),artwork.get(cue.cardId()),ms);
+                return;
+            }
             double flip=PokemonEntryAnimation.landing(false,ms);
             var pose=new EvolutionAnimation.Pose(midX(target),midY(target)-Math.sin(Math.PI*flip)*target.height()*.08,
                 target.width(),target.height(),flip,0,0,0);
@@ -2581,14 +3639,18 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
             return;
         }
         var hand=handAnchor(layout,cue.seat());
-        Rect origin=cue.text().equals("从手牌上场")?centeredRect(hand,target.width(),target.height())
+        Rect origin=resizedOrigin(dragEntryOrigins.get(animation),animation);
+        if(origin==null)origin=cue.text().equals("从手牌上场")?centeredRect(hand,target.width(),target.height())
             :new Rect(target.x(),target.y()-target.height()/3,target.width(),target.height());
         if(reveal){
             origin=PokemonEntryAnimation.lifted(target);
             if(ms<1200){
-                int h=(int)Math.min(height*.48,width*.72/CARD_ASPECT),w=Math.round(h*CARD_ASPECT);
+                int h=(int)Math.min(height*.42,width*.72/CARD_ASPECT),w=Math.round(h*CARD_ASPECT);
                 var stage=new Rect(width/2-w/2,height/2-h/2,w,h);
                 var pose=PokemonEntryAnimation.revealPose(hand,stage,origin,ms);
+                if(animationQuality!=BattleAnimationEngine.Quality.OFF)
+                    BattleEffectMesh.glow(BattleEffects.mesh(context),pose.x(),pose.y()+pose.height()*.49,
+                        pose.drawnWidth()*.58,pose.height()*.085,BattleEffects.alpha(0x172238,.38));
                 if(!EvolutionCardRenderer.drawTrainer(context,artwork.get(cue.cardId()),pose,h*4.5))
                     tiltedCard(context,pose.front()?cue.cardId():null,(int)pose.x(),(int)pose.y(),pose.drawnWidth(),(int)pose.height(),CARD_BORDER,pose.tilt());
                 return;
@@ -2628,18 +3690,29 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
         else tiltedCard(context,cardId,x,y,w,h,color,Math.sin(Math.PI*p)*(midX(to)<midX(from)?-6:6));
     }
     private void drawSwitchCue(DrawContext context,PtcgLiveTableLayout layout,AnimatedCue animation,List<Placed> positions,double ms){
-        if(ms>=SwitchAnimation.LAND_MS)return;
-        var cue=animation.cue();Rect from=previousCueTarget(animation),to=cueTarget(animation,positions);
+        var cue=animation.cue();
+        boolean replacement=SwitchAnimation.replacement(cue);
+        double light=replacement?SwitchAnimation.landingLight(ms):0;
+        if(ms>=SwitchAnimation.LAND_MS&&light<=0)return;
+        Rect from=previousCueTarget(animation),to=cueTarget(animation,positions);
         if(from==null||to==null)return;
+        var logical=tableMode()&&ms>=SwitchAnimation.RETURN_MS&&SwitchAnimation.incoming(cue)
+            ?logicalPlacements().stream().filter(p->p.card().key().equals("field:"+cue.pokemon())).findFirst().orElse(null):null;
+        var origin=logical==null?null:camera().card(rect(logical),layout);
+        if(light>0&&animationQuality!=BattleAnimationEngine.Quality.OFF)
+            drawReplacementOutline(context,to,origin,light);
+        if(ms>=SwitchAnimation.LAND_MS)return;
         if(!SwitchAnimation.incoming(cue)){
             if(!tableMode()){
                 var p=RetreatAnimation.flat(from,to,false,Objects.equals(cue.seat(),topSeat()),SwitchAnimation.outgoingTime(ms));
-                flyingCard(context,cue.cardId(),(int)p.x(),(int)p.y(),(int)p.width(),(int)p.height(),CARD_BORDER);
+                var art=artwork.get(cue.cardId());var bounds=p.bounds();
+                if(art!=null)drawFlatFieldFace(context,art,bounds.x(),bounds.y(),bounds.width(),bounds.height());
+                else flyingCard(context,cue.cardId(),(int)p.x(),(int)p.y(),(int)p.width(),(int)p.height(),CARD_BORDER);
             }
             return;
         }
-        int h=(int)Math.min(height*.48,width*.72/CARD_ASPECT),w=Math.round(h*CARD_ASPECT);
-        var stage=new Rect(midX(to)-w/2,(int)(height*.45)-h/2,w,h);
+        int h=(int)Math.min(height*(replacement?.425:.51),width*.72/CARD_ASPECT),w=Math.round(h*CARD_ASPECT);
+        var stage=new Rect(midX(to)-w/2,height/2-h/2,w,h);
         if(ms<SwitchAnimation.RETURN_MS){
             if(animationQuality!=BattleAnimationEngine.Quality.OFF){
                 if(SwitchAnimation.replacement(cue))SwitchAnimation.replacementGlow(BattleEffects.mesh(context),stage,ms,animationQuality==BattleAnimationEngine.Quality.LOW);
@@ -2649,17 +3722,36 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
             if(!EvolutionCardRenderer.drawTrainer(context,artwork.get(cue.cardId()),pose,h*4.5))
                 tiltedCard(context,pose.front()?cue.cardId():null,(int)pose.x(),(int)pose.y(),pose.drawnWidth(),(int)pose.height(),CARD_BORDER,pose.tilt());
         }else{
-            var logical=tableMode()?logicalPlacements().stream().filter(p->p.card().key().equals("field:"+cue.pokemon())).findFirst().orElse(null):null;
-            if(logical!=null){
-                var origin=camera().card(rect(logical),layout);
-                if(SwitchAnimation.replacement(cue))origin=origin.move(0,origin.height()*SwitchAnimation.replacementLift(ms),0);
-                PocketTableRenderer.inspect(context,camera(),origin,artwork.get(cue.cardId()),stage,1-SwitchAnimation.landing(ms));
+            var hold=replacement?SwitchAnimation.replacementHold(to,stage,height):SwitchAnimation.heldFace(stage);
+            double travel=replacement?SwitchAnimation.replacementDrop(ms):SwitchAnimation.effectDrop(ms);
+            if(travel==0){
+                var pose=replacement?SwitchAnimation.faceBetween(stage,hold,SwitchAnimation.replacementRise(ms))
+                    :SwitchAnimation.shrinkToHold(stage,hold,ms);
+                if(!EvolutionCardRenderer.drawTrainer(context,artwork.get(cue.cardId()),pose,h*4.5))
+                    flyingCard(context,cue.cardId(),(int)pose.x(),(int)pose.y(),(int)pose.width(),(int)pose.height(),CARD_BORDER);
+            }else if(origin!=null){
+                PocketTableRenderer.inspect(context,camera(),origin,artwork.get(cue.cardId()),hold,1-travel,false);
+            }else{
+                var p=SwitchAnimation.faceBetween(hold,to,travel);
+                var art=artwork.get(cue.cardId());
+                if(art!=null){
+                    var bounds=p.bounds();drawFlatFieldFace(context,art,bounds.x(),bounds.y(),bounds.width(),bounds.height());
+                }else flyingCard(context,cue.cardId(),(int)p.x(),(int)p.y(),(int)p.width(),(int)p.height(),CARD_BORDER);
             }
-            else{
-                var p=SwitchAnimation.flatLanding(stage,to,ms);
-                double lift=SwitchAnimation.replacement(cue)?to.height()*SwitchAnimation.replacementLift(ms):0;
-                flyingCard(context,cue.cardId(),(int)p.x(),(int)(p.y()-lift),(int)p.width(),(int)p.height(),CARD_BORDER);
+        }
+    }
+    private void drawReplacementOutline(DrawContext context,Rect target,PocketTableCamera.Pose card,double strength){
+        var mesh=BattleEffects.mesh(context);
+        double lastX=0,lastY=0;
+        for(int i=0;i<=4;i++){
+            double u=i==1||i==2?1.015:-.015,v=i==2||i==3?1.015:-.015;
+            double x=target.x()+u*target.width(),y=target.y()+v*target.height();
+            if(card!=null){var p=camera().project(card.vertex(u,v));x=p.x();y=p.y();}
+            if(i>0){
+                BattleEffectMesh.line(mesh,lastX,lastY,x,y,Math.max(2,target.height()*.055),((int)(90*strength)<<24)|0x3EEAFF);
+                BattleEffectMesh.line(mesh,lastX,lastY,x,y,Math.max(1,target.height()*.016),((int)(235*strength)<<24)|0xA4FCFF);
             }
+            lastX=x;lastY=y;
         }
     }
     private Rect discardOrigin(PtcgLiveTableLayout layout,AnimatedCue animation){
@@ -2674,22 +3766,20 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
         if(animationQuality==BattleAnimationEngine.Quality.OFF||ms>=DiscardAnimation.LAND_MS)return;
         var from=discardOrigin(layout,animation);var cue=animation.cue();boolean opponent=Objects.equals(cue.seat(),topSeat());
         var logical=cardRect(layout,layout.discardX(),opponent);var to=tableRect(logical);
-        double p=DiscardAnimation.progress(ms);
         if(tableMode()){
-            var pose=camera().card(logical,layout);if(opponent)pose=pose.angles(0,180);
-            var raised=new Rect(from.x(),from.y()-(int)(Math.sin(Math.PI*p)*from.height()*.22),from.width(),from.height());
-            PocketTableRenderer.inspect(context,camera(),pose,artwork.get(cue.cardId()),raised,1-p);
+            var pose=camera().card(logical,layout);
+            PocketTableRenderer.landDiscard(context,camera(),pose,artwork.get(cue.cardId()),from,DiscardAnimation.travel(from,to,ms));
         }else{
             var r=DiscardAnimation.flat(from,to,ms);
-            tiltedCard(context,cue.cardId(),midX(r),midY(r),r.width(),r.height(),CARD_BORDER,(opponent?180*p:0)+18*Math.sin(Math.PI*p));
+            flyingCard(context,cue.cardId(),midX(r),midY(r),r.width(),r.height(),CARD_BORDER);
         }
     }
     private void drawLostCue(DrawContext context,PtcgLiveTableLayout layout,AnimatedCue animation,double ms){
         if(animationQuality==BattleAnimationEngine.Quality.OFF)return;
         var cue=animation.cue();var destination=pileAnchor(layout,cue.seat(),MatchPresentation.Kind.LOST);
-        ToolLostAnimation.mesh(BattleEffects.mesh(context),destination,ms,animationQuality);
-        if(ms<ToolLostAnimation.LAND_MS){
-            var pose=LostZoneAnimation.pose(discardOrigin(layout,animation),destination,ms);
+        LostZoneAnimation.portal(BattleEffects.mesh(context),destination,height,ms,animationQuality);
+        if(ms<LostZoneAnimation.LAND_MS){
+            var pose=LostZoneAnimation.pose(discardOrigin(layout,animation),destination,width,height,ms);
             if(!EvolutionCardRenderer.drawTrainer(context,artwork.get(cue.cardId()),pose,destination.height()*4.5))
                 flyingCard(context,cue.cardId(),(int)pose.x(),(int)pose.y(),pose.drawnWidth(),(int)pose.height(),CARD_BORDER);
         }
@@ -2709,7 +3799,10 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
             if(RetreatAnimation.applies(cue)){
                 if(from!=null&&to!=null&&elapsed*1000<RetreatAnimation.LAND_MS){
                     var p=RetreatAnimation.flat(from,to,RetreatAnimation.incoming(cue),Objects.equals(cue.seat(),topSeat()),elapsed*1000);
-                    flyingCard(context,cue.cardId(),(int)p.x(),(int)p.y(),(int)p.width(),(int)p.height(),CARD_BORDER);
+                    var art=artwork.get(cue.cardId());
+                    if(art!=null)drawFlatFieldFace(context,art,(int)Math.round(p.x()-p.width()/2),(int)Math.round(p.y()-p.height()/2),
+                        (int)Math.round(p.width()),(int)Math.round(p.height()));
+                    else flyingCard(context,cue.cardId(),(int)p.x(),(int)p.y(),(int)p.width(),(int)p.height(),CARD_BORDER);
                 }
                 return;
             }
@@ -2731,11 +3824,25 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
                 ||destination==MatchPresentation.Kind.SHUFFLE?pileAnchor(layout,cue.seat(),destination):null;
         if(from==null)return;
         if(cue.kind()==MatchPresentation.Kind.LEAVE&&route.startsWith("击倒")) {
-            // The already-confirmed stack dissolves at its old position; no visual pile flight.
             var art=tableMode()?null:artwork.get(cue.cardId());
             if(!tableMode()&&art==null&&KnockoutAnimation.sample(elapsed*1000).cardAlpha()>.5&&animationQuality!=BattleAnimationEngine.Quality.OFF)
                 flyingCard(context,cue.cardId(),midX(from),midY(from),from.width(),from.height(),CARD_BORDER);
             KnockoutAnimation.draw(context,art,from,elapsed*1000,animationQuality);
+            var landings=animation.knockoutPile();
+            for(int i=0;i<landings.size();i++){
+                double progress=(elapsed*1000-KnockoutAnimation.pileStart(i,landings.size()))/150.;
+                if(progress<0||progress>=1)continue;
+                var arrival=landings.get(i);
+                var logical=cardRect(layout,arrival.lost()?layout.lostX():layout.discardX(),Objects.equals(arrival.seat(),topSeat()));
+                var pile=tableRect(logical);
+                int startY=pile.y()<pile.height()?pile.y()+pile.height():pile.y()-pile.height();
+                var above=new Rect(pile.x(),startY,pile.width(),pile.height());
+                double travel=BattleMotion.out(progress*.7)/BattleMotion.out(.7);
+                if(tableMode())PocketTableRenderer.landDiscard(context,camera(),camera().card(logical,layout),
+                    artwork.get(arrival.card().definitionId()),above,travel);
+                else flyingCard(context,arrival.card().definitionId(),midX(pile),midY(above)+(int)Math.round(travel*(pile.y()-startY)),
+                    pile.width(),pile.height(),CARD_BORDER);
+            }
             return;
         }
         if(to==null) {
@@ -2779,8 +3886,20 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
     }
     private double energyContactMs(AnimatedCue animation){
         var cue=animation.cue();
-        if(cue.kind()==MatchPresentation.Kind.PLAY&&cue.text().equals("能量附着"))return EnergyAttachmentAnimation.contactMs(true);
-        return animation.energyTransfer()==null?0:EnergyTransferAnimation.contactMs();
+        if(cue.kind()==MatchPresentation.Kind.PLAY&&cue.text().equals("能量附着"))
+            return EnergyAttachmentAnimation.contactMs(true)*displayDuration(cue)/feedbackDuration(cue);
+        if(animation.energyTransfer()!=null)return EnergyTransferAnimation.contactMs();
+        if(cue.kind()==MatchPresentation.Kind.ENERGY&&cue.amount()>0)return 0;
+        return -1;
+    }
+    int visibleEnergyCount(PokemonView pokemon,int count,long now){
+        if(animationQuality==BattleAnimationEngine.Quality.OFF)return count;
+        for(var a:animations){
+            if(!pokemon.pokemonId().equals(a.cue().pokemon()))continue;
+            double contact=energyContactMs(a);
+            if(contact>=0&&(now-a.started())/1e6<contact)count--;
+        }
+        return Math.max(0,count);
     }
     private List<String> displayedEnergies(PokemonView pokemon){
         List<String> cards=pokemon.attachedEnergyCardIds();
@@ -2851,7 +3970,8 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
                 &&elapsed*1000<ToolAttachmentAnimation.discardEnd()){
                 var destinationSeat=toolPileSeat(cue);var pile=pileAnchor(layout,destinationSeat,MatchPresentation.Kind.DISCARD);
                 double left=1-ToolAttachmentAnimation.discardProgress(elapsed*1000);
-                tiltedCard(context,cue.cardId(),midX(pile),midY(pile)-(int)(pile.height()*1.5*left),
+                var delta=ToolAttachmentAnimation.discardOffset(pile,0,width*.5,left);
+                tiltedCard(context,cue.cardId(),midX(pile)+(int)Math.round(delta.x()),midY(pile)+(int)Math.round(delta.y()),
                     (int)(pile.width()*(1+.06*left)),(int)(pile.height()*(1+.06*left)),CARD_BORDER,(Objects.equals(destinationSeat,topSeat())?180:0)+ToolAttachmentAnimation.discardAngle(elapsed*1000));
             }
             return;
@@ -2921,27 +4041,29 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
         if(target==null)return;
         String[] parts=animation.cue().text().split("·",2);
         String condition=parts[0],change=parts.length>1?parts[1]:"附加";
-        String sprite=switch(condition) {
-            case "中毒" -> "poison";case "灼伤" -> "burn";case "睡眠" -> "asleep";
-            case "麻痹" -> "paralyzed";case "混乱" -> "confused";default -> null;
-        };
-        if(sprite==null)return;
-        int k=layout.ui(),cx=midX(target),cy=midY(target);
-        double a=BattleMotion.envelope(elapsed,1.0,.12,.25);
-        if(a<4/255.0)return;
         boolean clear=change.equals("解除");
-        boolean renderedBadge=!clear&&(condition.equals("混乱")||condition.equals("麻痹"));
+        boolean poison=condition.equals("中毒"),burn=condition.equals("灼伤");
+        var positionCondition=positionalStatus(animation.cue());
+        if(!poison&&!burn&&positionCondition==null)return;
+        int k=layout.ui(),cx=midX(target);
+        double duration=displayDuration(animation.cue())/1e9;
+        double a=BattleMotion.envelope(elapsed,duration,.12,.25);
         if(animationQuality!=BattleAnimationEngine.Quality.OFF)
             BattleSceneEffects.status(context,target,condition,clear,elapsed);
-        if(!renderedBadge||animationQuality==BattleAnimationEngine.Quality.OFF) {
-            boolean atEdge=clear||condition.equals("睡眠");
-            int iconY=atEdge?cy-(int)(target.height()*.17):cy-(int)(BattleMotion.out(elapsed)*10*k);
-            int iconX=atEdge?cx+(int)(target.width()*.37):cx;
-            var matrices=context.getMatrices();matrices.push();matrices.translate(iconX,iconY,0);
-            float scale=(float)(clear?1-BattleMotion.smooth(elapsed/.42):BattleMotion.out(elapsed/.18));
-            matrices.scale(scale,scale,1);
-            CardPainter.statusIcon(context,sprite,-5*k,-5*k,k);
-            matrices.pop();
+        var mon=publicPokemon(snapshot,animation.cue().pokemon());
+        int mask=mon==null?0:visibleConditionMask(mon,presentationClock.now());
+        boolean belowPoison=(mask&(1<<SpecialCondition.POISONED.ordinal()))!=0;
+        double shrink=1-BattleMotion.smooth(elapsed/.34);
+        if(poison){
+            double pop=clear?.47*shrink:BattleMotion.out(elapsed/.12)*(1-.53*BattleMotion.smooth((elapsed-.26)/.50));
+            BattleSceneEffects.poisonBadge(context,target,pop);
+        }else if(burn){
+            double pop=clear?.47*shrink:BattleMotion.out(elapsed/.08)*(1-.53*BattleMotion.smooth((elapsed-.40)/.20));
+            BattleSceneEffects.burnBadge(context,target,pop,belowPoison);
+        }else{
+            int occupied=(belowPoison?1:0)+((mask&(1<<SpecialCondition.BURNED.ordinal()))!=0?1:0);
+            double pop=clear?.48*shrink:1-.52*BattleMotion.smooth((elapsed-.50)/.14);
+            BattleSceneEffects.positionalBadge(context,target,pop,clear?0:1-BattleMotion.smooth(elapsed/.23),occupied,positionCondition);
         }
         String label=condition+(change.equals("解除")?"解除":"附加");
         BattleUi.centeredText(context,textRenderer,label,cx,
@@ -2992,7 +4114,7 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
             UUID id=UUID.fromString(placed.card().key().substring(6));long now=frameNow;
             for(var animation:animations) if(id.equals(animation.cue().pokemon())) {
                 var kind=animation.cue().kind();double elapsed=animationElapsed(animation,now);
-                if(kind==MatchPresentation.Kind.ABILITY&&elapsed>=0&&elapsed*1000<AbilityAnimation.LAND_MS)return;
+                if(kind==MatchPresentation.Kind.ABILITY&&elapsed>=0&&elapsed*1000<AbilityAnimation.SOURCE_END_MS)return;
                 if(kind==MatchPresentation.Kind.EVOLVE&&animationQuality==BattleAnimationEngine.Quality.OFF)continue;
                 boolean arriving=kind==MatchPresentation.Kind.PLAY&&!animation.cue().text().equals("能量附着")||kind==MatchPresentation.Kind.EVOLVE
                     ||kind==MatchPresentation.Kind.DEVOLVE||kind==MatchPresentation.Kind.MOVE;
@@ -3005,7 +4127,7 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
                     }
                     return;
                 }
-                if(kind==MatchPresentation.Kind.ATTACK&&now>=animation.started()
+                if(animationQuality!=BattleAnimationEngine.Quality.OFF&&kind==MatchPresentation.Kind.ATTACK&&now>=animation.started()
                     &&(now-animation.started())/1e9<attackContact(animation)+attackRecovery(animation)&&!animation.cue().text().contains("攻击失败")) {
                     double seconds=(now-animation.started())/1e9;
                     var definition=attackAnimation(animation);
@@ -3041,10 +4163,18 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
         drawStationaryCard(context,placed,layout);
     }
     private void drawStationaryCard(DrawContext context, Placed placed, PtcgLiveTableLayout layout) {
+        boolean hand=placed.card().key().startsWith("hand:");
+        if(hand){
+            var m=context.getMatrices();m.push();m.translate(placed.x()+placed.width()/2.,placed.y()+placed.height()/2.,0);
+            m.multiply(net.minecraft.util.math.RotationAxis.POSITIVE_Z.rotationDegrees((float)layout.handRotation(rect(placed))));
+            m.translate(-placed.x()-placed.width()/2.,-placed.y()-placed.height()/2.,0);
+        }
+        try{
         var pokemon=fieldPokemon(placed.card());
-        if(pokemon.isPresent()&&!displayedEnergies(pokemon.get()).isEmpty()) {
-            var ids=displayedEnergies(pokemon.get());
-            var fan=EnergyStackLayout.of(placed.x(),placed.y(),placed.width(),placed.height(),ids.size());
+        var ids=pokemon.isPresent()?displayedEnergies(pokemon.get()):List.<String>of();
+        int shown=ids.isEmpty()?0:visibleEnergyCount(pokemon.orElseThrow(),ids.size(),frameNow);
+        if(shown>0) {
+            var fan=EnergyStackLayout.of(placed.x(),placed.y(),placed.width(),placed.height(),shown);
             for(int i=fan.layers().size()-1;i>=0;i--) {
                 var r=fan.layers().get(i);String id=ids.get(i);
                 BattleUi.card(context,textRenderer,artwork.get(id),name(id),r.x(),r.y(),r.width(),r.height(),ACCENT_SOFT);
@@ -3054,11 +4184,17 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
         }
         var card = placed.card(); int k = layout.ui(), border = borderColor(card);
         boolean marked=border==SELECTED||border==ACCENT;
-        int visualBorder=border==SELECTED?0xFFA4F6D4:border==ACCENT?BattleSceneEffects.CYAN:border;
-        if(marked&&animationQuality!=BattleAnimationEngine.Quality.OFF)
-            BattleSceneEffects.focus(context,placed.x(),placed.y(),placed.width(),placed.height(),visualBorder,frameNow/1e9);
-        BattleUi.card(context, textRenderer, artwork.get(card.definitionId()), card.nameZh(),
+        int visualBorder=border==SELECTED?0xFFA4F6D4:border==ACCENT?BattleSceneEffects.WHITE:border;
+        double focus=cardFocusAnimation.opacity(card.key(),marked?1:0);
+        if(focus>0&&animationQuality!=BattleAnimationEngine.Quality.OFF)
+            BattleSceneEffects.cardFocus(context,placed.x(),placed.y(),placed.width(),placed.height(),cardFocusAnimation.color(card.key(),visualBorder),frameNow/1e9,focus);
+        var art=artwork.get(card.definitionId());
+        if(!tableMode()&&onTable(card)&&art!=null){
+            // Use the same complete face and physical slot bounds as the perspective quad.
+            drawFlatFieldFace(context,art,placed.x(),placed.y(),placed.width(),placed.height());
+        }else BattleUi.card(context, textRenderer, art, card.nameZh(),
             placed.x(), placed.y(), placed.width(), placed.height(), visualBorder);
+        if(ineligibleSelectionCard(card))context.fill(placed.x(),placed.y(),placed.x()+placed.width(),placed.y()+placed.height(),0xB0212933);
         if (border == SELECTED) {
             int size = 10 * k, x = placed.x() + placed.width() - size - 1;
             CardPainter.roundRect(context, x, placed.y() + 1, size, size, SELECTED);
@@ -3075,10 +4211,67 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
             if (pending > 0) BattleUi.centeredText(context, textRenderer, "+" + pending, placed.x() + placed.width() / 2,
                 placed.y() + placed.height() / 2, ACCENT, false, k);
         }
+        }finally{if(hand)context.getMatrices().pop();}
+    }
+
+    private boolean ineligibleSelectionCard(MatchRegionModel.Card card){
+        var prompt=snapshot.game().effectSelection();
+        if(prompt==null||!card.key().startsWith("effect:"))return false;
+        var id=UUID.fromString(card.key().substring(7));
+        return prompt.candidates().stream().noneMatch(c->id.equals(c.instanceId()));
     }
 
     /** 场上宝可梦的公开状态：道具小卡、右上角剩余 HP、伤害指示物、底部能量圆点、左侧异常状态。 */
+    private static void drawFlatFieldFace(DrawContext context,CardArt art,int x,int y,int w,int h){
+        BattleUi.round(context,x,y+2,w,h,4,0x32334D65);
+        context.drawTexture(art.texture(),x,y,0,0,w,h,w,h);
+    }
+
+    private int drawProjectedHp(DrawContext context,Rect target,PokemonView pokemon,int confirmedDamage,int k,long now){
+        int visualDamage=confirmedDamage;
+        int remaining=Math.max(0,pokemon.hitPoints()-visualDamage);
+        double hpEmphasis=0;
+        boolean healing=false;
+        // The snapshot contains the final total. Undo only the unplayed fraction of each change.
+        for(var a:animations){
+            var kind=a.cue().kind();
+            if((kind!=MatchPresentation.Kind.DAMAGE&&kind!=MatchPresentation.Kind.HEAL)||
+                !pokemon.pokemonId().equals(a.cue().pokemon())||a.previousDamage()<0)continue;
+            int delta=kind==MatchPresentation.Kind.HEAL?-Math.min(a.previousDamage(),a.cue().amount()):a.cue().amount();
+            double progress=hitHpProgress(a,now);
+            visualDamage-=delta-(int)Math.round(delta*progress);
+            boolean attackDamage=kind==MatchPresentation.Kind.DAMAGE&&a.cue().text().startsWith("招式伤害·");
+            boolean checkup=checkupDamage(a.cue());
+            remaining+=BattleMotion.pendingHpChange(pokemon.hitPoints(),a.previousDamage(),delta,progress,attackDamage||checkup);
+            if((attackDamage||checkup)&&delta>0&&a.previousDamage()<pokemon.hitPoints()){
+                double pulse=checkup?BattleMotion.envelope(animationElapsed(a,now)-.65,burnDamage(a.cue())?.63:.57,.07,.16):BattleMotion.hpLossEmphasis(progress);
+                if(pulse>hpEmphasis){hpEmphasis=pulse;healing=false;}
+            }
+            if(kind==MatchPresentation.Kind.HEAL&&delta<0){
+                double elapsed=animationElapsed(a,now);
+                if(animationQuality!=BattleAnimationEngine.Quality.OFF)
+                    BattleSceneEffects.heal(context,midX(target),midY(target),target.width(),elapsed);
+                double pulse=BattleMotion.envelope(elapsed-.76,.62,.10,.19);
+                if(pulse>hpEmphasis){hpEmphasis=pulse;healing=true;}
+            }
+        }
+        visualDamage=Math.max(0,visualDamage);
+        remaining=Math.clamp(remaining,0,pokemon.hitPoints());
+        // A projected card may be much smaller than the HUD's global scale. Keep its HP in the top band.
+        int hpScale=Math.max(1,Math.min(k,target.height()/40));
+        int hpWidth=BattleUi.hpWidth(textRenderer,remaining,pokemon.pokemonType(),hpScale,hpEmphasis);
+        float hpFit=Math.min(1,(target.width()-2)/(float)Math.max(1,hpWidth));
+        var hpMatrix=context.getMatrices();hpMatrix.push();hpMatrix.translate(target.x()+target.width()-1-2*hpScale*hpFit,target.y()+1,0);hpMatrix.scale(hpFit,hpFit,1);
+        BattleUi.hp(context,textRenderer,remaining,pokemon.pokemonType(),0,0,hpScale,hpEmphasis,healing);hpMatrix.pop();
+        return visualDamage;
+    }
+
     private void drawPokemonState(DrawContext context, PokemonView pokemon, Placed placed, int k) {
+        for(var a:animations)if(pokemon.pokemonId().equals(a.cue().pokemon())&&frameNow>=a.started()){
+            long elapsed=frameNow-a.started();
+            if(a.cue().kind()==MatchPresentation.Kind.DEVOLVE&&elapsed<DevolutionAnimation.DURATION_NS)return;
+            if(RetreatAnimation.applies(a.cue())&&elapsed<RetreatAnimation.LAND_MS*1e6)return;
+        }
         int x = placed.x(), y = placed.y(), width = placed.width(), height = placed.height();
         Rect target=new Rect(x,y,width,height);
         for (int i = 0; i < pokemon.attachedTools().size(); i++) {
@@ -3093,30 +4286,16 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
             if(a.cue().kind()==MatchPresentation.Kind.TOOL&&a.cue().amount()<0&&pokemon.pokemonId().equals(a.cue().pokemon())
                 &&animationElapsed(a,frameNow)<0)
                 ToolAttachmentAnimation.badge(context,artwork.get(a.cue().cardId()),ToolAttachmentAnimation.icon(target,a.toolIndex()));
-        int visualDamage=pokemon.damage();long now=frameNow;
-        // The snapshot contains the final total. Undo only the unplayed fraction of each change.
-        for(var a:animations){
-            var kind=a.cue().kind();
-            if((kind!=MatchPresentation.Kind.DAMAGE&&kind!=MatchPresentation.Kind.HEAL)||
-                !pokemon.pokemonId().equals(a.cue().pokemon())||a.previousDamage()<0)continue;
-            int delta=kind==MatchPresentation.Kind.HEAL?-Math.min(a.previousDamage(),a.cue().amount()):a.cue().amount();
-            visualDamage-=delta-(int)Math.round(delta*hitHpProgress(a,now));
-        }
-        visualDamage=Math.max(0,visualDamage);
-        int remaining = Math.max(0, pokemon.hitPoints() - visualDamage);
-        // A projected card may be much smaller than the HUD's global scale. Keep its HP in the top band.
-        int hpScale=Math.max(1,Math.min(k,height/40));
-        BattleUi.hp(context, textRenderer, remaining, pokemon.pokemonType(), x + width - 1, y + 1, hpScale);
+        long now=frameNow;
+        int visualDamage=drawProjectedHp(context,target,pokemon,pokemon.damage(),k,now);
         boolean hitNumber=animations.stream().anyMatch(a->pokemon.pokemonId().equals(a.cue().pokemon())
             &&(a.cue().kind()==MatchPresentation.Kind.DAMAGE&&a.cue().text().startsWith("招式伤害·")
-                ?hitNumberOpacity(a,now)>0:(checkupDamage(a.cue())||a.cue().kind()==MatchPresentation.Kind.HEAL)
-                    &&BattleMotion.numberOpacity(animationElapsed(a,now))>0));
+                ?hitNumberOpacity(a,now)>0:a.cue().kind()==MatchPresentation.Kind.HEAL
+                    ?now>=a.started()&&now<a.started()+BattleSceneEffects.HEAL_DURATION_NS
+                    :checkupDamage(a.cue())&&now>=a.started()&&now<a.started()+displayDuration(a.cue())));
         if (visualDamage > 0&&!hitNumber) BattleUi.damageBadge(context, visualDamage, x + width - 10 * k, y + height * 45 / 100, k);
         var energies = displayedEnergies(pokemon);
-        int visibleEnergy=energies.size();
-        if(animationQuality!=BattleAnimationEngine.Quality.OFF)for(var a:animations)
-            if(pokemon.pokemonId().equals(a.cue().pokemon())&&energyContactMs(a)>0
-                &&animationElapsed(a,now)*1000<energyContactMs(a))visibleEnergy=Math.max(0,visibleEnergy-1);
+        int visibleEnergy=visibleEnergyCount(pokemon,energies.size(),now);
         int diameter=EnergyAttachmentAnimation.diameter(width,k),step=EnergyAttachmentAnimation.step(width,k),room=EnergyAttachmentAnimation.room(width,k);
         int shown = Math.min(room, visibleEnergy);
         if (shown < visibleEnergy && shown > 1) shown--;   // 给“+n”留位置
@@ -3126,21 +4305,13 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
         for(int i=shown;i<visibleEnergy;i++)if(discardedEnergyHidden(pokemon.pokemonId(),i,now))extra--;
         if (extra > 0)
             BattleUi.text(context, textRenderer, "+" + extra, x + 3 + shown * step, y + height - 10 * k, TEXT, false, k);
-        int conditionMask=0;
-        for(var condition:pokemon.conditions())conditionMask|=1<<condition.ordinal();
-        for(int i=animations.size()-1;i>=0;i--){
-            var a=animations.get(i);
-            if(a.cue().kind()!=MatchPresentation.Kind.STATUS||!pokemon.pokemonId().equals(a.cue().pokemon())||now>=a.started())continue;
-            for(var condition:CONDITIONS)if(a.cue().text().startsWith(MatchPresentation.conditionName(condition))){
-                int bit=1<<condition.ordinal();
-                if(a.cue().text().endsWith("附加"))conditionMask&=~bit;
-                if(a.cue().text().endsWith("解除"))conditionMask|=bit;
-                break;
-            }
+        int conditionMask=visibleConditionMask(pokemon,now);
+        for(var condition:CONDITIONS)if((conditionMask&(1<<condition.ordinal()))!=0){
+            if(condition==SpecialCondition.POISONED)BattleSceneEffects.poisonBadge(context,target,.47);
+            else if(condition==SpecialCondition.BURNED)BattleSceneEffects.burnBadge(context,target,.47,(conditionMask&(1<<SpecialCondition.POISONED.ordinal()))!=0);
+            else BattleSceneEffects.positionalBadge(context,target,.48,0,
+                Integer.bitCount(conditionMask&((1<<SpecialCondition.POISONED.ordinal())|(1<<SpecialCondition.BURNED.ordinal()))),condition);
         }
-        int conditionRow=0;
-        for(var condition:CONDITIONS)if((conditionMask&(1<<condition.ordinal()))!=0)
-            CardPainter.statusIcon(context,conditionSprite(condition),x-13*k,y+2+conditionRow++*12*k,k);
         if(snapshot.guidance()!=null&&snapshot.guidance().fieldStatus().getOrDefault("field:"+pokemon.pokemonId(),List.of()).stream().anyMatch(s->s.contains("次数已使用")))
             BattleUi.text(context,textRenderer,"特性已用",x+2*k,y+height-22*k,NOTICE,true,k);
     }
@@ -3165,6 +4336,25 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
     private void drawHoverTooltip(DrawContext context, PtcgLiveTableLayout layout, int mouseX, int mouseY) {
         var hovered = at(mouseX, mouseY);
         if (hovered != null) {
+            if(!hasShiftDown()){
+                var shortLines=new ArrayList<Text>();
+                shortLines.add(Text.literal(hovered.card().nameZh()));
+                if(selectedSource!=null&&!selectedSource.key().equals(hovered.card().key()))
+                    shortLines.add(Text.literal(canTarget(selectedSource,hovered.card())?"可选择此目标":"不能选择此目标"));
+                shortLines.add(Text.literal("右键查看 · Shift详情").formatted(Formatting.GRAY));
+                int right=hovered.x()+hovered.width()+6;
+                int rightSpace=Math.min(width-6,layout.rightColumnX()-6)-right,leftSpace=hovered.x()-12;
+                boolean onRight=rightSpace>=80||rightSpace>=leftSpace;
+                int wrapWidth=Math.clamp((onRight?rightSpace:leftSpace)-16,40,220),tipWidth=20;
+                var wrappedLines=new ArrayList<net.minecraft.text.OrderedText>();
+                for(var line:shortLines)for(var wrapped:textRenderer.wrapLines(line,wrapWidth)){
+                    wrappedLines.add(wrapped);tipWidth=Math.max(tipWidth,textRenderer.getWidth(wrapped));
+                }
+                tipWidth=Math.min(width-12,tipWidth+16);
+                int tipX=onRight?right:hovered.x()-tipWidth-6;
+                BattleUi.orderedTooltip(context,textRenderer,wrappedLines,tipX-10,hovered.y()-12);
+                return;
+            }
             var lines = new ArrayList<Text>(); lines.add(Text.literal(hovered.card().nameZh()));
             for (String part : hovered.card().detailZh().split(" · "))
                 if (!part.isBlank()) lines.add(Text.literal(part).formatted(Formatting.GRAY));
@@ -3182,7 +4372,7 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
             BattleUi.tooltip(context,textRenderer, lines, mouseX, mouseY);
             return;
         }
-        if (currentOverlay() != null && overlayArea(layout).contains(mouseX, mouseY)) return;
+        if (currentOverlay() != null && (cardSheetOpen()||overlayArea(layout).contains(mouseX, mouseY))) return;
         if (prizeIndexAt(mouseX, mouseY, layout) >= 0 && hasPrizeOptions()) {
             BattleUi.tooltip(context,textRenderer, Text.literal("点击拿取这张奖赏卡"), mouseX, mouseY);
             return;
@@ -3191,9 +4381,9 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
             UUID seat = opponent ? topSeat() : bottomSeat(); var player = seat == null ? null : player(seat);
             if (player == null) continue;
             if (tableContains(cardRect(layout, layout.discardX(), opponent),mouseX,mouseY))
-                BattleUi.tooltip(context,textRenderer, Text.literal(sideName(seat) + "弃牌区 · " + player.discard().size() + " 张 · 点击查看"), mouseX, mouseY);
+                BattleUi.tooltip(context,textRenderer, Text.literal(sideName(seat) + "弃牌区 · " + visibleToolDiscard(player.discard(),seat).size() + " 张 · 点击查看"), mouseX, mouseY);
             else if (tableContains(cardRect(layout, layout.lostX(), opponent),mouseX,mouseY))
-                BattleUi.tooltip(context,textRenderer, Text.literal(sideName(seat) + "放逐区 · " + player.lostZone().size() + " 张 · 点击查看"), mouseX, mouseY);
+                BattleUi.tooltip(context,textRenderer, Text.literal(sideName(seat) + "放逐区 · " + visibleToolLost(player.lostZone(),seat).size() + " 张 · 点击查看"), mouseX, mouseY);
             else if (tableContains(cardRect(layout, layout.deckX(), opponent),mouseX,mouseY))
                 BattleUi.tooltip(context,textRenderer, Text.literal(sideName(seat) + "牌库 · " + (player.deckSize()+pendingDealCards(seat,false)) + " 张"), mouseX, mouseY);
             else if (tableMode()?prizeContains(opponent,mouseX,mouseY):layout.prizeTray(opponent).contains(mouseX, mouseY))
@@ -3204,7 +4394,7 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
     }
 
     private static Rect cardRect(PtcgLiveTableLayout layout, int x, boolean opponent) {
-        return new Rect(x, layout.benchY(opponent), layout.benchWidth(), layout.benchHeight());
+        return layout.pileSlot(x,opponent);
     }
 
     // ================= 文字 =================
@@ -3298,11 +4488,6 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
             case PRIZE_SELECTION -> hasPrizeOptions() ? "先选择背面朝上的奖赏卡，再确认拿取；服务器确认后翻开并拿入手牌。" : "等待对手拿取奖赏卡。";
             case CHOOSE_REPLACEMENT -> acting ? "战斗宝可梦被击倒：把一只备战宝可梦拖到战斗位。" : "等待对手选择替补。";
             default -> "";
-        };
-    }
-    private static String conditionSprite(SpecialCondition condition) {
-        return switch (condition) {
-            case POISONED -> "poison"; case BURNED -> "burn"; case ASLEEP -> "asleep"; case PARALYZED -> "paralyzed"; case CONFUSED -> "confused";
         };
     }
 
@@ -3447,17 +4632,15 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
         UUID own = snapshot.game().viewingSeat();
         var player = own == null ? null : player(own);
         if (player == null || player.prizeCount() == 0) return -1;
-        int top = layout.benchY(false), count = player.prizeCount();
+        int top = layout.pileY(false), count = player.prizeCount();
         if(tableMode()){
             var ray=camera().ray(x,y);
-            for(int i=count-1;i>=0;i--)if(Double.isFinite(prizePose(false,i).intersect(ray)))return i;
+            for(int i=0;i<count;i++)if(Double.isFinite(prizePose(false,i).intersect(ray)))return i;
             return -1;
         }
         if (y < top || y >= top + layout.benchHeight()) return -1;
-        for (int i = count - 1; i >= 0; i--) {
-            int left = layout.prizeX() + i * layout.prizeFan(), right = left + (i == count - 1 ? layout.benchWidth() : layout.prizeFan());
-            if (x >= left && x < right) return i;
-        }
+        for (int i=0;i<count;i++)
+            if(layout.pileSlot(layout.prizeX()+i*layout.prizeFan(),false).contains(x,y))return i;
         return -1;
     }
     /** 第 index 张背面朝上的奖赏卡对应的服务器操作（prizeSlots 按顺序列出剩余位置）。 */
@@ -3499,6 +4682,9 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
             return true;
         }
         if (super.mouseClicked(x, y, button)) return true;
+        if(button==0&&scrollingCards()&&currentOverlay()!=null&&cardScrollbar().contains(x,y)){
+            draggingCardScrollbar=true;scrollCardGridTo(y);return true;
+        }
         if(cameraDebug&&cameraDebugRect().contains(x,y))return true;
         var layout = layout();
         if (menuOpen) { menuOpen = false; concedeArmed = false; clearAndInit(); return true; }
@@ -3507,6 +4693,7 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
             return true;
         }
         var placed = at(x, y);
+        if(placed==null&&cardSheetOpen())return true;
         if (button == 1) {
             if (placed == null) return false;
             if(onTable(placed.card()))return inspectTableCard(placed.card());
@@ -3517,7 +4704,7 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
         if (button != 0) return false;
         if(awaitingServer||disconnected){message=hint();return true;}
         if (pileView != null) {
-            if (!layout.overlay().contains(x, y)) { pileView = null; clearAndInit(); }
+            if (!overlayArea(layout).contains(x, y)) { pileView = null; clearAndInit(); }
             return true;
         }
         var allocation = snapshot.game().damageAllocation();
@@ -3558,6 +4745,7 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
             message = "展示的卡只能查看，不能拖动或选择。"; return true;
         }
         if (card.key().startsWith("effect:")) {
+            if(ineligibleSelectionCard(card)){message="这张卡不符合本次效果的选牌条件，只能查看。";return true;}
             var options = forCards(card.key());
             if (options.size() == 1) submit(options.getFirst().index());
             else message = "已达到可选数量上限；可以先点已选的卡取消。";
@@ -3572,6 +4760,7 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
             return true;
         }
         dragging = card; dragWidth = placed.width(); dragHeight = placed.height(); message = "";
+        dragMouseX=x;dragMouseY=y;
         dragOrigin = new Rect(placed.x(), placed.y(), placed.width(), placed.height());
         grabX=unit((x-placed.x())/Math.max(1,dragWidth));
         grabY=unit((y-placed.y())/Math.max(1,dragHeight));
@@ -3598,7 +4787,7 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
     }
     private boolean openPile(String zoneId, String titleZh) {
         if (zone(zoneId).cards().isEmpty()) { message = titleZh + "里还没有卡。"; return true; }
-        pileView = new PileView(zoneId, titleZh); pilePage = 0; menuOpen = false; clearAndInit();
+        pileView = new PileView(zoneId, titleZh); pilePage = 0; cardGridScroll=0; draggingCardScrollbar=false; menuOpen = false; clearAndInit();
         return true;
     }
     private boolean openAttackCard(MatchRegionModel.Card card) {
@@ -3610,6 +4799,7 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
     }
 
     @Override public boolean mouseReleased(double x, double y, int button) {
+        if(button==0&&draggingCardScrollbar){draggingCardScrollbar=false;return true;}
         if(battleInputLocked()){dragging=null;dragOrigin=null;draggingCounter=false;return true;}
         if (cardPanel != null) return super.mouseReleased(x,y,button);
         if (button == 0 && draggingCounter) {
@@ -3633,10 +4823,31 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
             message = "攻击请左键点击己方战斗宝可梦，再在放大的卡面旁点击招式按钮。"; return true;
         }
         if(sameCard&&!actions.isEmpty()){selectedSource=source;popup=new Popup((int)x,(int)y,List.copyOf(actions));popupPage=0;clearAndInit();}
-        else if (actions.size() == 1) submit(actions.getFirst().index());
+        else if (actions.size() == 1) {
+            if(source.key().startsWith("hand:")&&zone==DropZone.OWN_BENCH&&target==null){
+                double lift=animationQuality==BattleAnimationEngine.Quality.OFF?0:BattleMotion.out((presentationClock.now()-dragStarted)/120e6);
+                int w=(int)Math.round(dragWidth*(1+.06*lift)),h=(int)Math.round(dragHeight*(1+.06*lift));
+                pendingDragLanding=new DragLanding(source.key(),source.definitionId(),new Rect((int)Math.round(x-grabX*w),(int)Math.round(y-grabY*h),w,h));
+            }
+            submit(actions.getFirst().index());
+        }
         else if (actions.size() > 1) { popup = new Popup((int) x, (int) y, List.copyOf(actions)); popupPage = 0; clearAndInit(); }
-        else message = "这个落点不符合当前规则，服务器没有允许这次拖放。";
+        else {beginDragReturn(source,x,y);message = "这个落点不符合当前规则，服务器没有允许这次拖放。";}
         return true;
+    }
+
+    private boolean dragReturning(){return returningDrag!=null&&width==dragReturnScreenWidth&&height==dragReturnScreenHeight&&presentationClock.now()-dragReturnStarted<DRAG_RETURN_NS;}
+    /** Cancelled hand drag is visual only. Authoritative updates supersede the return immediately. */
+    private void beginDragReturn(MatchRegionModel.Card source,double x,double y){
+        if(source==null||!source.key().startsWith("hand:")||animationQuality==BattleAnimationEngine.Quality.OFF)return;
+        hoveredHand=-1;
+        var destination=logicalPlacements().stream().filter(p->p.card().key().equals(source.key())).findFirst();
+        if(destination.isEmpty())return;
+        long now=presentationClock.now();double lift=BattleMotion.out((now-dragStarted)/120e6);
+        int w=(int)Math.round(dragWidth*(1+.06*lift)),h=(int)Math.round(dragHeight*(1+.06*lift));
+        returningDrag=new DragLanding(source.key(),source.definitionId(),new Rect((int)Math.round(x-grabX*w),(int)Math.round(y-grabY*h),w,h));
+        dragReturnTarget=rect(destination.get());dragReturnStarted=now;
+        dragReturnScreenWidth=width;dragReturnScreenHeight=height;
     }
 
     private boolean dragAtOrigin(MatchRegionModel.Card source,double x,double y){
@@ -3654,8 +4865,9 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
         var layout = layout();
         if(tableMode()){
             if(tableContains(new Rect(layout.activeX(),layout.ownActiveY(),layout.activeWidth(),layout.activeHeight()),x,y))return DropZone.OWN_ACTIVE;
-            for(int i=0;i<Math.max(5,zone(bottomSeat(),":bench").cards().size());i++){
-                var r=new Rect(layout.benchX(Math.min(i,4)),layout.ownBenchY(),layout.benchWidth(),layout.benchHeight());
+            if(layout.live()&&camera().contains(layout.benchTray(false),layout,x,y))return DropZone.OWN_BENCH;
+            for(int i=0;i<benchSlots(bottomSeat());i++){
+                var r=layout.benchSlot(i,benchSlots(bottomSeat()),false);
                 if(tableContains(r,x,y))return DropZone.OWN_BENCH;
             }
             if(camera().contains(layout.arena(),layout,x,y))return DropZone.ARENA;
@@ -3700,6 +4912,11 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
         if (popup != null) { popupPage = Math.max(0, popupPage + delta); clearAndInit(); return true; }
         var content = currentOverlay();
         if (content != null) {
+            if(scrollingCards()){
+                var g=grid(layout(),content.cards().size(),false);
+                cardGridScroll=Math.clamp(cardGridScroll-verticalAmount*g.stepY()*.42,0,cardGridMaxScroll(content));
+                return true;
+            }
             if (content.pages() > 1) { turnOverlayPage(content, delta); clearAndInit(); }
             return true;
         }
@@ -3722,6 +4939,7 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
         }
         if(keyCode==GLFW.GLFW_KEY_ESCAPE&&logOpen){logOpen=false;return true;}
         if(keyCode==GLFW.GLFW_KEY_ESCAPE&&(dragging!=null||draggingCounter||selectedSource!=null||endTurnArmed)) {
+            beginDragReturn(dragging,dragMouseX,dragMouseY);
             dragging=null;dragOrigin=null;draggingCounter=false;selectedSource=null;endTurnArmed=false;popup=null;clearAndInit();return true;
         }
         if(keyCode==GLFW.GLFW_KEY_ESCAPE&&popup==null&&pileView==null&&!menuOpen&&overlay()!=null&&overlay().kind()==OverlayKind.EFFECT){effectCollapsed=true;clearAndInit();return true;}
@@ -3738,8 +4956,9 @@ final class MatchTableScreen extends Screen implements MatchDisplay {
             ClientPlayNetworking.send(new MatchIntentPayload(matchId().toString(), seat(), Math.toIntExact(snapshot.revision()), -2));
         if (client != null) client.setScreen(parent);
     }
-    @Override public void removed() { drawnCards.clear();clearElectricEffects();electricPool.clear();battleAudio.clear();ScreenArtLifetime.removed(this, artwork::close); }
+    @Override public void removed() { returningDrag=null;drawnCards.clear();clearElectricEffects();electricPool.clear();battleAudio.clear();ScreenArtLifetime.removed(this, artwork::close); }
     @Override public boolean mouseDragged(double x,double y,int button,double dx,double dy) {
+        if(!battleInputLocked()&&button==0&&draggingCardScrollbar&&scrollingCards()){scrollCardGridTo(y);return true;}
         return battleInputLocked()||super.mouseDragged(x,y,button,dx,dy);
     }
     @Override public boolean keyReleased(int keyCode,int scanCode,int modifiers) {

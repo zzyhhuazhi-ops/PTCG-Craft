@@ -10,7 +10,7 @@ import java.util.Set;
  */
 public record HealingEffect(int amount, Mode mode) {
     public enum Mode { DAMAGE, MINIMUM_HP, DAMAGE_DEALT, ALL }
-    public static final Set<String> FIELDS=Set.of("extra_per_discard_definition_ids","energy_type","bind","amount","mode","pokemon_stage","pokemon_types","pokemon_families","family_match","target_count","minimum_targets","discard_energy_if_healed","discard_source_if_healed");
+    public static final Set<String> FIELDS=Set.of("per_source_energy_card","extra_per_discard_definition_ids","energy_type","bind","amount","mode","pokemon_stage","pokemon_types","pokemon_families","family_match","target_count","minimum_targets","discard_energy_if_healed","discard_source_if_healed");
     public HealingEffect {
         if(mode==null)throw new IllegalArgumentException("回复方式不能为空");
         if(mode==Mode.DAMAGE_DEALT||mode==Mode.ALL) {
@@ -23,6 +23,11 @@ public record HealingEffect(int amount, Mode mode) {
         try { mode=Mode.valueOf(effect.arguments().getOrDefault("mode","DAMAGE")); }
         catch (IllegalArgumentException invalid) { throw new IllegalArgumentException("未知回复方式："+effect.arguments().get("mode"),invalid); }
         family(effect);stage(effect);types(effect);
+        if(effect.arguments().containsKey("per_source_energy_card")) {
+            dev.hua.ptcglive.engine.field.EnergyType.valueOf(effect.arguments().get("per_source_energy_card"));
+            if(mode!=Mode.DAMAGE||!effect.arguments().keySet().equals(Set.of("amount","per_source_energy_card")))
+                throw new IllegalArgumentException("按来源能量卡数回复须指定每张的回复量和能量属性");
+        }
         if(effect.arguments().containsKey("extra_per_discard_definition_ids")
             &&(mode!=Mode.DAMAGE||effect.target()!=EffectTarget.OWN_ACTIVE
                 ||TurnHistoryCondition.values(effect.arguments().get("extra_per_discard_definition_ids")).isEmpty()))

@@ -47,6 +47,6 @@ public record AiDeckAnalysis(Map<String,Integer> initialCards,List<String> basic
         if(tendency.isEmpty())tendency.add("未形成可靠分析");
         return new AiDeckAnalysis(counts,basic,List.copyOf(lines),attackers,energy,roles,tendency,List.copyOf(warnings));
     }
-    public static boolean evolves(PokemonProfile parent,String parentId,PokemonProfile child){return child.evolvesFromName()!=null?child.evolvesFromName().equals(parent.pokemonName()):parentId.equals(child.evolvesFromDefinitionId());}
+    public static boolean evolves(PokemonProfile parent,String parentId,PokemonProfile child){return child.evolvesFromName()!=null?child.matchesParentName(parent.pokemonName()):parentId.equals(child.evolvesFromDefinitionId());}
     public static double attackValue(PokemonProfile p){return p.attacks().stream().mapToDouble(a->(a.baseDamage()+(a.coinDamage()==null?0:a.coinDamage().flips()*a.coinDamage().perHeads()*.5))/(1+a.energyCost().values().stream().mapToInt(Integer::intValue).sum())).max().orElse(0)+p.hitPoints()*.03;}
 }

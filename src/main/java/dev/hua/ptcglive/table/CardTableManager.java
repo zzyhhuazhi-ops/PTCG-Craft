@@ -87,6 +87,10 @@ public final class CardTableManager {
     private final Map<UUID, List<UUID>> matchBoxes = new LinkedHashMap<>();
     private final Map<UUID, PracticeMatch> practice = new LinkedHashMap<>();
     private final Map<UUID, MatchSession> sessions = new LinkedHashMap<>();
+    /** Live hidden zones stay only in server memory. A reconnect hold never enters Snapshot persistence. */
+    private static final long RECONNECT_GRACE_MILLIS = 90_000L;
+    private record ReconnectHold(UUID matchId, long expiresAt) { }
+    private final Map<UUID, ReconnectHold> reconnectHolds = new HashMap<>();
     private final Clock clock;
     private static final class AiRun {
         final UUID owner,box,bot,sourceBox;final CardTableKey table;final String name,rule;final long seed;final AiDeckAnalysis analysis;final AiDifficulty difficulty;
@@ -198,6 +202,7 @@ public final class CardTableManager {
         var updates=new ArrayList<AiUpdate>();
         for(var entry:List.copyOf(sessions.entrySet())) {
             try {
+                if(reconnectPaused(entry.getKey()))continue;
                 var computer=aiRuns.get(entry.getKey());
                 if(computer!=null&&computer.awaitingPresentation)continue;
                 if(entry.getValue().tickReadAcknowledgements(tick)) {
@@ -231,6 +236,7 @@ public final class CardTableManager {
             handled++;run.nextTick=tick+14;
             // Rotate due games so a busy table cannot starve later tables.
             aiRuns.remove(id);aiRuns.put(id,run);
+            if(reconnectPaused(id))continue;
             if(!online.test(run.owner)||!tableExists.test(run.table)||tableForMatch(id)==null){endMatch(id);updates.add(new AiUpdate(id,"电脑练习异常终止：玩家离线或卡桌失效；卡盒已解锁。",true));continue;}
             if(run.awaitingPresentation)continue;
             try {
@@ -520,6 +526,7 @@ public final class CardTableManager {
             .toList();
     }
     public synchronized void endMatch(UUID matchId) {
+        reconnectHolds.entrySet().removeIf(entry -> entry.getValue().matchId().equals(matchId));
         if(sessions.containsKey(matchId))updateHistory(session(matchId).match());historyRuns.remove(matchId);
         aiRuns.remove(matchId);aiFinished.remove(matchId);
         TournamentRun tournament = tournamentGames.remove(matchId);
@@ -533,8 +540,69 @@ public final class CardTableManager {
         tables.values().stream().filter(table -> table.match().map(match -> match.id().equals(matchId)).orElse(false)).forEach(CardTableLobby::end);
         changed();
     }
+    /**
+     * Keeps an active physical-table or practice match in memory while its
+     * controller reconnects. Temporary DuelLetter tables deliberately retain
+     * their existing fail-closed lifecycle.
+     */
+    public synchronized List<UUID> suspendForReconnect(UUID player) {
+        var held = new ArrayList<UUID>();
+        long expiresAt = clock.millis() + RECONNECT_GRACE_MILLIS;
+        for (CardTableLobby lobby : List.copyOf(tables.values())) {
+            if (lobby.spectators().contains(player)) {
+                lobby.match().ifPresent(match -> session(match.id()).removeSpectator(player));
+                lobby.leave(player);
+            }
+            if (!lobby.isParticipant(player) || lobby.match().isEmpty() || temporaryTables.contains(lobby.key())) continue;
+            UUID matchId = lobby.matchId();
+            if (sessions.containsKey(matchId) && sessions.get(matchId).match().phase() != MatchPhase.FINISHED) {
+                reconnectHolds.put(player, new ReconnectHold(matchId, expiresAt));
+                held.add(matchId);
+            }
+        }
+        for (PracticeMatch game : List.copyOf(practice.values())) if (game.controller().equals(player)
+            && game.match().phase() != MatchPhase.FINISHED) {
+            reconnectHolds.put(player, new ReconnectHold(game.matchId(), expiresAt));
+            held.add(game.matchId());
+        }
+        if (!held.isEmpty()) changed();
+        return List.copyOf(held);
+    }
+    /** Returns and releases this player's still-valid in-memory reconnect hold. */
+    public synchronized List<UUID> resumeForReconnect(UUID player) {
+        ReconnectHold hold = reconnectHolds.get(player);
+        if (hold == null || hold.expiresAt() <= clock.millis() || !sessions.containsKey(hold.matchId())) return List.of();
+        reconnectHolds.remove(player); changed();
+        return List.of(hold.matchId());
+    }
+    /** True while any participant's verified reconnect hold freezes this match. */
+    public synchronized boolean reconnectPaused(UUID matchId) {
+        for (ReconnectHold hold : reconnectHolds.values()) if (hold.matchId().equals(matchId)) return true;
+        return false;
+    }
+    /** Expire only volatile reconnect holds. Live state is never persisted across a server restart. */
+    public synchronized List<UUID> expireReconnects() {
+        long now = clock.millis(); var expired = new LinkedHashSet<UUID>();
+        for (var entry : List.copyOf(reconnectHolds.entrySet())) if (entry.getValue().expiresAt() <= now) {
+            reconnectHolds.remove(entry.getKey()); expired.add(entry.getValue().matchId());
+        }
+        var ended = new ArrayList<UUID>();
+        for (UUID matchId : expired) {
+            MatchSession session = sessions.get(matchId); if (session == null) continue;
+            CardTableLobby lobby = tableForMatch(matchId); PracticeMatch solo = practice.get(matchId);
+            if (session.match().phase() != MatchPhase.FINISHED) {
+                if (lobby != null) addInterrupted(matchId, lobby.key(), lobby.host(), lobby.guest().orElse(null),
+                    "断线重连超时，本局安全中止，不判定胜负；双方卡盒已解除锁定。");
+                else if (solo != null) addInterrupted(matchId, null, solo.controller(), null,
+                    "练习对局断线重连超时，已安全中止；两个卡盒已解除锁定。");
+            }
+            endMatch(matchId); ended.add(matchId);
+        }
+        return List.copyOf(ended);
+    }
     /** Transport disconnect is a safe cancellation, not a fabricated win or a saved live game. */
     public synchronized List<UUID> disconnectPlayer(UUID player) {
+        reconnectHolds.remove(player);
         aiPrepared.remove(player);
         aiFinished.entrySet().removeIf(e->e.getValue().owner().equals(player));
         invitations.values().stream().filter(i->i.sender().equals(player)||i.recipient().equals(player)).map(Invitation::id).toList().forEach(this::removeInvitation);
@@ -616,6 +684,7 @@ public final class CardTableManager {
             .reduce((first, next) -> next).orElseThrow(() -> new IllegalStateException("你还没有已创建的练习对局"));
     }
     public synchronized void submit(UUID matchId, UUID player, UUID seat, long revision, int option) {
+        if(reconnectPaused(matchId))throw new IllegalStateException("对局正在等待断线玩家重连，双方操作暂时锁定。");
         MatchSession session = session(matchId);
         session.submit(player, seat, revision, option);
         finishSubmittedAction(matchId,session,player);

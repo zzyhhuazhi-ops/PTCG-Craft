@@ -1,21 +1,9 @@
 package dev.hua.ptcglive.client;
 
 /**
- * 对战桌的整屏几何（PTCG Live 横版布局），只做纯计算，测试可以直接加载。
- *
- * <pre>
- *  [放逐][奖赏]  [ 对方备战区 5 格 ]  [牌库][弃牌]   [菜单]
- *  [对方头像]        [对方战斗位]        提示文字      第 n 回合
- *        [场地]                                     ⬡结束回合⬡
- *  [我方头像]        [我方战斗位]        提示按钮      我方回合
- *  [放逐][奖赏]  [ 我方备战区 5 格 ]  [牌库][弃牌]
- *                 [ 完整手牌与悬停信息 ]
- * </pre>
- *
- * 备战卡高 benchHeight，战斗卡与手牌高 activeHeight（= 1.25 倍）。从最大卡往下试，
- * 取第一个上下、左右都放得下的尺寸。对方牌区锚在屏幕顶边，我方手牌锚在屏幕底边；
- * 手牌说明放在我方备战区与手牌之间，不再占用手牌下方空间。
- * ui 是贴图与文字的放大倍数：卡够大（备战卡 ≥ 72）时为 2，让图标和字跟着卡一起变大。
+ * Shared Live table geometry. Landscape uses full card faces, left-filled Bench trays,
+ * smaller far-side regions and a cropped resting hand that lifts fully into view.
+ * Rendering, hit rays, drop regions and effect endpoints consume these same rectangles.
  */
 public record PtcgLiveTableLayout(int screenWidth, int screenHeight, int ui, int margin, int pad, int gap,
                                   int benchWidth, int benchHeight, int activeWidth, int activeHeight,
@@ -23,7 +11,8 @@ public record PtcgLiveTableLayout(int screenWidth, int screenHeight, int ui, int
                                   int opponentBenchY, int opponentActiveY, int ownActiveY, int ownBenchY, int centerY, int handY,
                                   int activeX, int prizeX, int lostX, int deckX, int discardX,
                                   int rightColumnX, int rightColumnWidth, int stadiumX, int stadiumY,
-                                  int promptX, int promptRight) {
+                                  int promptX, int promptRight, int ownBenchSlots, int opponentBenchSlots,
+                                  double ownBenchPresentation, double opponentBenchPresentation) {
     public record Rect(int x, int y, int width, int height) {
         public int right() { return x + width; }
         public int bottom() { return y + height; }
@@ -36,6 +25,11 @@ public record PtcgLiveTableLayout(int screenWidth, int screenHeight, int ui, int
     private static final int MAX_BENCH_HEIGHT = 112, MIN_BENCH_HEIGHT = 24;
 
     public static PtcgLiveTableLayout forScreen(int width, int height) {
+        return forScreen(width,height,5,5);
+    }
+    public static PtcgLiveTableLayout forScreen(int width,int height,int ownSlots,int opponentSlots) {
+        if(width<320||height<240)throw new IllegalArgumentException("界面尺寸过小，无法布置对局桌");
+        if(width>=height)return live(width,height,ownSlots,opponentSlots);
         int margin = 3, pad = 3;
         int gap = clamp(Math.min(height / 54, width / 64), 5, 10), center = clamp(height / 45, 6, 14), rightColumn = clamp(width / 11, 44, 88);
         for (int bench = Math.min(MAX_BENCH_HEIGHT, height / 4); bench >= MIN_BENCH_HEIGHT; bench--) {
@@ -61,19 +55,111 @@ public record PtcgLiveTableLayout(int screenWidth, int screenHeight, int ui, int
             return new PtcgLiveTableLayout(width, height, ui, margin, pad, gap, benchWidth, bench, activeWidth, active,
                 slotGap, fan, trayX, trayWidth, opponentBench, opponentActive, ownActive, ownBench, centerY, hand,
                 activeX, prizeX, lostX, deckX, discardX, rightX, rightColumn, stadiumX, stadiumY,
-                activeX + activeWidth + 3 * gap, rightX - gap);
+                activeX + activeWidth + 3 * gap, rightX - gap,ownSlots,opponentSlots,ownSlots,opponentSlots);
         }
         throw new IllegalArgumentException("界面尺寸过小，无法布置对局桌");
     }
 
+    /** One proportional Live composition for every landscape window, rather than enlarged legacy presets. */
+    private static PtcgLiveTableLayout live(int width,int height,int ownSlots,int opponentSlots){
+        double scale=Math.min(width/1655.,height/1023.);
+        int pad=Math.max(2,round(10*scale)),gap=Math.max(3,round(18*scale));
+        int bw=Math.max(18,round(136*scale)),bh=round(bw/.82);
+        int ah=Math.max(30,round(210*scale)),aw=round(185*scale);
+        int slotGap=Math.max(2,round(18*scale)),tw=5*bw+4*slotGap+2*pad,tx=(width-tw)/2;
+        int fan=Math.max(2,round(25*scale)),prize=Math.max(pad+2,round(40*scale));
+        int deck=width-prize-2*bw-slotGap,discard=deck+bw+slotGap;
+        int far=round(height*.035),near=round(height*.703),fa=round(height*.192),na=round(height*.44);
+        int center=(fa+ah+na)/2,ax=(width-aw)/2,right=Math.max(40,round(86*scale));
+        int ui=scale>=1.6?2:1,stadium=round(width*.305);
+        return new PtcgLiveTableLayout(width,height,ui,Math.max(3,round(9*scale)),pad,gap,bw,bh,aw,ah,
+            slotGap,fan,tx,tw,far,fa,na,near,center,round(height*.90),
+            ax,prize,round(width*.21),deck,discard,width-right-4,right,stadium,round(height*.345),
+            ax+aw+gap*3,width-right-gap*2,ownSlots,opponentSlots,ownSlots,opponentSlots);
+    }
+    /** One sampled geometry for drawing, picking and effect endpoints during Bench reflow. */
+    public PtcgLiveTableLayout withBenchPresentation(double own,double opponent){
+        return new PtcgLiveTableLayout(screenWidth,screenHeight,ui,margin,pad,gap,benchWidth,benchHeight,
+            activeWidth,activeHeight,slotGap,prizeFan,trayX,trayWidth,opponentBenchY,opponentActiveY,
+            ownActiveY,ownBenchY,centerY,handY,activeX,prizeX,lostX,deckX,discardX,rightColumnX,
+            rightColumnWidth,stadiumX,stadiumY,promptX,promptRight,ownBenchSlots,opponentBenchSlots,own,opponent);
+    }
+    private double benchPresentation(boolean opponent){return opponent?opponentBenchPresentation:ownBenchPresentation;}
+    public boolean live(){return screenWidth>=screenHeight;}
+    /** Saved field animations follow their original slot when the window changes size. */
+    Rect resizedField(Rect field,int width,int height){
+        if(width==screenWidth&&height==screenHeight)return field;
+        var next=forScreen(width,height,ownBenchSlots,opponentBenchSlots)
+            .withBenchPresentation(ownBenchPresentation,opponentBenchPresentation);
+        for(boolean opponent:new boolean[]{false,true}){
+            if(field.equals(activeCard(opponent)))return next.activeCard(opponent);
+            int slots=benchCapacity(opponent);
+            for(int i=0;i<slots;i++)if(field.equals(benchSlot(i,slots,opponent)))return next.benchSlot(i,slots,opponent);
+        }
+        // Non-field rectangles retain their normalized screen position.
+        return new Rect(round(field.x()*width/(double)screenWidth),round(field.y()*height/(double)screenHeight),
+            Math.max(1,round(field.width()*width/(double)screenWidth)),Math.max(1,round(field.height()*height/(double)screenHeight)));
+    }
+    public int benchDisplayHeight(){return benchHeight;}
+    /** Far-side trays and full card faces share the same perspective scale. */
+    private Rect far(Rect r,boolean opponent){
+        if(!live()||!opponent)return r;
+        return new Rect(round(screenWidth*.5+(r.x()-screenWidth*.5)*.84),r.y(),
+            Math.max(1,round(r.width()*.84)),Math.max(1,round(r.height()*.76)));
+    }
+    private Rect farPile(Rect r,boolean opponent,boolean card){
+        if(live()&&benchPresentation(opponent)>5){
+            // Expand the Bench at normal card size; only the side piles yield space.
+            int expandedWidth=presentedBenchWidth(benchPresentation(opponent));
+            double room=(screenWidth-expandedWidth)/2.-margin-3*pad-gap;
+            double scale=Math.min(1,Math.max(.35,room/(2*benchWidth+slotGap+2*pad)));
+            double anchor=r.x()<screenWidth/2?prizeX:screenWidth-prizeX;
+            r=new Rect(round(anchor+(r.x()-anchor)*scale),r.y(),
+                Math.max(1,round(r.width()*scale)),Math.max(1,round(r.height()*scale)));
+        }
+        if(!live()||!opponent)return r;
+        return new Rect(round(screenWidth*.5+(r.x()-screenWidth*.5)*.90),r.y(),
+            Math.max(1,round(r.width()*(card?.84:.90))),Math.max(1,round(r.height()*.76)));
+    }
+    public int pileY(boolean opponent){return live()?round(screenHeight*(opponent?.035:.69)):benchY(opponent);}
+    public Rect pileSlot(int x,boolean opponent){
+        if(live()&&x==lostX){int w=round(benchWidth*.60);return new Rect(x,round(screenHeight*(opponent?.28:.53)),w,round(w*.64));}
+        return farPile(new Rect(x,pileY(opponent),benchWidth,benchHeight),opponent,true);
+    }
+    public Rect activeCard(boolean opponent){
+        if(!live()||!opponent)return new Rect(activeX,activeY(opponent),activeWidth,activeHeight);
+        int w=round(activeWidth*.91),h=round(activeHeight*.87);
+        return new Rect((screenWidth-w)/2,opponentActiveY,w,h);
+    }
+
     /** 第 index 个备战格（0–4）的左边。 */
     public int benchX(int index) { return trayX + pad + index * (benchWidth + slotGap); }
+    /** Shared geometry for expanded/restricted Bench cards, empty slots and drop rays. */
+    public Rect benchSlot(int index,int slots,boolean opponent) {
+        if(slots<1||index<0||index>=slots)throw new IllegalArgumentException("Invalid Bench slot");
+        double shown=live()&&slots==benchCapacity(opponent)?benchPresentation(opponent):slots;
+        int from=(int)Math.floor(shown),to=(int)Math.ceil(shown);
+        return mix(benchSlotAt(index,from,opponent),benchSlotAt(index,to,opponent),shown-from);
+    }
+    private Rect benchSlotAt(int index,int slots,boolean opponent){
+        var tray=rawBenchTray(opponent,benchRowWidth(slots));
+        int inner=tray.width()-2*pad,gap=Math.min(slotGap,Math.max(1,inner/(slots*20)));
+        int w=Math.min(live()&&opponent?round(benchWidth*.84):benchWidth,Math.max(1,(inner-(slots-1)*gap)/slots));
+        int h=Math.min(tray.height()-2*pad,Math.max(1,round(w/(live()?.82:PtcgLiveTheme.CARD_ASPECT))));
+        int used=slots*w+(slots-1)*gap;
+        int start=live()?tray.x()+pad:tray.x()+pad+(inner-used)/2;
+        return new Rect(start+index*(w+gap),tray.y()+pad,w,h);
+    }
     public int benchY(boolean opponent) { return opponent ? opponentBenchY : ownBenchY; }
+    public Rect benchCard(int index,int capacity,int occupied,boolean opponent){
+        return benchSlot(index,capacity,opponent);
+    }
     public int activeY(boolean opponent) { return opponent ? opponentActiveY : ownActiveY; }
     public int prizeWidth() { return benchWidth + 5 * prizeFan; }
-    /** 手牌完整显示并贴近底边；悬停只抬高两像素，不占用备战区。 */
+    /** Resting hand is clipped by the bottom edge; hover lifts its complete face into view. */
     public int handPeek() { return screenHeight - handY; }
-    public int handRaisedY() { return handY - 2; }
+    public int handCardHeight(){return live()?round(activeWidth/PtcgLiveTheme.CARD_ASPECT):activeHeight;}
+    public int handRaisedY() { return live()?Math.min(handY-Math.max(2,activeHeight/8),screenHeight-handCardHeight()-margin):handY-2; }
     public int handHintY() { return handY - 10 * ui; }
 
     /** Keep the cursor at the card centre, including at screen edges; never shift the drop anchor. */
@@ -92,20 +178,54 @@ public record PtcgLiveTableLayout(int screenWidth, int screenHeight, int ui, int
         int span = activeWidth + Math.max(0, count - 1) * spacing;
         return new HandRow(screenWidth / 2 - span / 2, spacing);
     }
+    public Rect handSlot(int index,int count,boolean raised){
+        int x=handRow(count).x(index),y=raised?handRaisedY():handY;
+
+        return new Rect(x,y,activeWidth,handCardHeight());
+    }
+    public double handRotation(Rect r){
+        return 0;
+    }
+    public boolean handContains(Rect r,double x,double y){
+        double a=Math.toRadians(-handRotation(r)),dx=x-r.x()-r.width()/2.,dy=y-r.y()-r.height()/2.;
+        double px=dx*Math.cos(a)-dy*Math.sin(a),py=dx*Math.sin(a)+dy*Math.cos(a);
+        return Math.abs(px)<r.width()/2.&&Math.abs(py)<r.height()/2.;
+    }
 
     // ---- 托盘（卡位外面那一圈深色底）----
-    public Rect benchTray(boolean opponent) { return new Rect(trayX, benchY(opponent) - pad, trayWidth, benchHeight + 2 * pad); }
-    public Rect activeSlot(boolean opponent) { return new Rect(activeX - 2, activeY(opponent) - 2, activeWidth + 4, activeHeight + 4); }
-    public Rect prizeTray(boolean opponent) { return new Rect(prizeX - pad, benchY(opponent) - pad, prizeWidth() + 2 * pad, benchHeight + 2 * pad); }
-    public Rect lostTray(boolean opponent) { return new Rect(lostX - pad, benchY(opponent) - pad, benchWidth + 2 * pad, benchHeight + 2 * pad); }
-    public Rect pileTray(boolean opponent) {
-        return new Rect(deckX - pad, benchY(opponent) - pad, 2 * benchWidth + slotGap + 2 * pad, benchHeight + 2 * pad);
+    public int benchCapacity(boolean opponent){return opponent?opponentBenchSlots:ownBenchSlots;}
+    private int benchRowWidth(int slots){
+        return live()&&slots>5?slots*benchWidth+(slots-1)*Math.min(slotGap,Math.max(1,benchWidth/12))+2*pad:trayWidth;
     }
-    public Rect stadiumSlot() { return new Rect(stadiumX - 2, stadiumY - 2, benchWidth + 4, benchHeight + 4); }
+    public Rect benchTray(boolean opponent){return benchTray(opponent,benchCapacity(opponent));}
+    private Rect benchTray(boolean opponent,int slots){
+        int width=live()&&slots==benchCapacity(opponent)?presentedBenchWidth(benchPresentation(opponent)):benchRowWidth(slots);
+        return rawBenchTray(opponent,width);
+    }
+    private int presentedBenchWidth(double slots){
+        int from=(int)Math.floor(slots),to=(int)Math.ceil(slots);
+        return round(benchRowWidth(from)+(benchRowWidth(to)-benchRowWidth(from))*(slots-from));
+    }
+    private Rect rawBenchTray(boolean opponent,int width){
+        return far(new Rect((screenWidth-width)/2,benchY(opponent)-pad,width,benchDisplayHeight()+2*pad),opponent);
+    }
+    private static Rect mix(Rect a,Rect b,double p){
+        return new Rect(round(a.x()+(b.x()-a.x())*p),round(a.y()+(b.y()-a.y())*p),
+            round(a.width()+(b.width()-a.width())*p),round(a.height()+(b.height()-a.height())*p));
+    }
+    public Rect activeSlot(boolean opponent) { var r=activeCard(opponent); return new Rect(r.x()-2,r.y()-2,r.width()+4,r.height()+4); }
+    public Rect prizeTray(boolean opponent) { return farPile(new Rect(prizeX - pad, pileY(opponent) - pad, prizeWidth() + 2 * pad, benchHeight + 2 * pad),opponent,false); }
+    public Rect lostTray(boolean opponent) { var r=pileSlot(lostX,opponent);return new Rect(r.x()-pad,r.y()-pad,r.width()+2*pad,r.height()+2*pad); }
+    public Rect pileTray(boolean opponent) {
+        return farPile(new Rect(deckX - pad, pileY(opponent) - pad, 2 * benchWidth + slotGap + 2 * pad, benchHeight + 2 * pad),opponent,false);
+    }
+    public Rect stadiumCard(){return new Rect(stadiumX,stadiumY,live()?round(benchWidth*.85):benchWidth,live()?round(benchHeight*.85):benchHeight);}
+    public Rect stadiumSlot() { var r=stadiumCard(); return new Rect(r.x()-2,r.y()-2,r.width()+4,r.height()+4); }
 
     // ---- 中间带：头像、提示、弹层 ----
     /** 头像栏：头像、名字、回合标记、GX/VSTAR 标记，对方再多一行手牌数。 */
     public Rect avatar(boolean opponent) {
+        if(live())return new Rect(margin+2,activeY(opponent)+(opponent?3:2)*ui,80*ui,16*ui);
         int x = margin + 2, width = Math.min(stadiumX - gap - x, 70 * ui);
         int height = (16 + 4 + 11 + 6 + (opponent ? 10 : 0)) * ui;
         int y = opponent ? opponentActiveY : ownActiveY + activeHeight - height;
@@ -119,8 +239,12 @@ public record PtcgLiveTableLayout(int screenWidth, int screenHeight, int ui, int
     }
     /** 中间对战区：无目标训练家（含场地）拖到这里使用。 */
     public Rect arena() {
-        int x = lostX - pad, right = discardX + benchWidth + pad;
+        int x = (live()?round(screenWidth*.095):lostX) - pad, right = discardX + benchWidth + pad;
         return new Rect(x, opponentActiveY - 6, right - x, ownActiveY + activeHeight + 6 - (opponentActiveY - 6));
+    }
+    /** The Live shader clips the whole mat; the smaller drop zone would cut off its side wings. */
+    public Rect turnMatBounds() {
+        return live()?new Rect(0,0,screenWidth,screenHeight):arena();
     }
 
     // ---- 右侧栏 ----
@@ -129,7 +253,7 @@ public record PtcgLiveTableLayout(int screenWidth, int screenHeight, int ui, int
         int w=Math.min(256*ui,screenWidth-24*ui),h=Math.min(196*ui,screenHeight-24*ui);
         return new Rect((screenWidth-w)/2,(screenHeight-h)/2,w,h);
     }
-    public Rect menuButton() { return new Rect(rightColumnX, margin, rightColumnWidth, buttonHeight()); }
+    public Rect menuButton() { return live()?new Rect(screenWidth-margin-18*ui,margin,18*ui,18*ui):new Rect(rightColumnX, margin, rightColumnWidth, buttonHeight()); }
     public Rect switchButton() { return new Rect(rightColumnX, margin + buttonHeight() + 3 * ui, rightColumnWidth, buttonHeight()); }
     public Rect endTurn() {
         int height = clamp(activeHeight * 6 / 10, 28, 40) * ui;

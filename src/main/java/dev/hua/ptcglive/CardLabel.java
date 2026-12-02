@@ -8,9 +8,9 @@ public final class CardLabel {
     private static final Map<String, String> RARITY = Map.ofEntries(
         Map.entry("待核对", "UNKNOWN"), Map.entry("角色特别稀有", "CSR"),
         Map.entry("●", "C"), Map.entry("普通", "C"), Map.entry("非凡", "U"), Map.entry("稀有", "R"), Map.entry("闪卡稀有", "R"),
-        Map.entry("双重稀有", "RR"), Map.entry("超稀有", "SR"), Map.entry("秘密稀有", "SR"),
+        Map.entry("双重稀有", "RR"), Map.entry("超稀有", "SR"), Map.entry("超级稀有", "SR"), Map.entry("秘密稀有", "SR"),
         Map.entry("插画稀有", "AR"), Map.entry("特别插画稀有", "SAR"), Map.entry("极稀有", "UR"),
-        Map.entry("超级极稀有", "MUR"), Map.entry("特典", "PROMO"), Map.entry("闪色稀有", "S"),
+        Map.entry("超级极稀有", "MUR"), Map.entry("超级究极稀有", "MUR"), Map.entry("特典", "PROMO"), Map.entry("闪色稀有", "S"),
         Map.entry("闪色超稀有", "SSR"), Map.entry("彩虹稀有", "HR"), Map.entry("光辉稀有", "K"),
         Map.entry("ACE SPEC 稀有", "ACE"), Map.entry("ACE 稀有", "ACE"), Map.entry("惊奇稀有", "A"),
         Map.entry("★★★", "★★★"), Map.entry("特殊金卡（无标记）", "金卡"),

@@ -158,7 +158,10 @@ public record AttachEnergyEffect(EffectTargetResolution.Zone source, ServerMatch
                 &&"DECK_SHUFFLED".equals(args.get("remainder"));
             boolean horoscope=reordersRemainder(effect)&&effect.target()==EffectTarget.SELF&&args.equals(Map.of(
                 "source","DECK","amount","3","minimum","0","top_count","3","remainder","REORDER_TOP","target_scope","OWN_FIELD"));
-            if(look<1||look>60||source!=EffectTargetResolution.Zone.DECK||distribution!=Distribution.ANY&&!oneHostPalette&&!horoscope&&!rulerRoar
+            boolean intrepidSword=effect.target()==EffectTarget.SELF&&args.equals(Map.of(
+                "source","DECK","amount","3","minimum","0","top_count","3","remainder","HAND",
+                "basic_energy_only","true","energy_type","METAL","target_scope","OWN_FIELD"));
+            if(look<1||look>60||source!=EffectTargetResolution.Zone.DECK||distribution!=Distribution.ANY&&!oneHostPalette&&!horoscope&&!rulerRoar&&!intrepidSword
                 ||!discardWindow&&!triWindow&&!morganWindow&&!horoscope&&(!basic||!Set.of(ServerMatch.InPlayTargetScope.OWN_FIELD,ServerMatch.InPlayTargetScope.OWN_BENCH).contains(scope))
                 ||spec.minimum()!=0||spec.maximum()>look
                 ||!horoscope&&!Set.of("HAND","DECK_SHUFFLED","SHUFFLE_BOTTOM","DISCARD").contains(args.getOrDefault("remainder","")))

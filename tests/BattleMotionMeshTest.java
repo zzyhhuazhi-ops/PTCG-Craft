@@ -2,10 +2,47 @@ package dev.hua.ptcglive.client;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.HashSet;
+import java.util.UUID;
+import dev.hua.ptcglive.engine.MatchClientView;
+import dev.hua.ptcglive.engine.MatchPhase;
+import dev.hua.ptcglive.engine.field.BattlefieldState.PokemonView;
+import dev.hua.ptcglive.rules.CardInstance;
+import dev.hua.ptcglive.view.MatchPresentation;
 
 /** Render-independent checks for bounded work, translucent edges and frame-rate-independent motion. */
 public final class BattleMotionMeshTest {
+    static void knockoutPiles(){
+        UUID a=new UUID(0,1),b=new UUID(0,2);
+        var face=new CardInstance(new UUID(0,3),a,"basic");
+        var energy=new CardInstance(new UUID(0,4),a,"energy");
+        var foreign=new CardInstance(new UUID(0,5),b,"tool");
+        var previousCopy=new CardInstance(new UUID(0,6),a,"basic");
+        var nextCopy=new CardInstance(new UUID(0,7),a,"basic");
+        var mon=new PokemonView(new UUID(0,8),"basic",70,70,List.of(energy.instanceId()),List.of(),
+            List.of("basic"),List.of("energy"),List.of(foreign),"");
+        var cue=new MatchPresentation.Cue(MatchPresentation.Kind.LEAVE,a,mon.pokemonId(),0,"击倒→弃牌区","basic");
+        var old=new MatchClientView.Player(a,0,0,6,mon,List.of(),List.of(previousCopy),List.of());
+        var enemy=new MatchClientView.Player(b,0,0,6,null,List.of(),List.of(),List.of());
+        var before=new MatchClientView(a,a,MatchPhase.TURN,3,a,a,null,List.of(old,enemy),List.of(),List.of());
+        for(boolean ambiguous:List.of(false,true)){
+            var discard=ambiguous?List.of(previousCopy,face,energy,nextCopy):List.of(previousCopy,face,energy);
+            var next=new MatchClientView.Player(a,0,0,6,null,List.of(),discard,List.of());
+            var other=new MatchClientView.Player(b,0,0,6,null,List.of(),List.of(),List.of(foreign));
+            var after=new MatchClientView(a,a,MatchPhase.TURN,3,a,a,null,List.of(next,other),List.of(),List.of());
+            var claimed=new HashSet<UUID>();
+            var arrivals=KnockoutAnimation.arrivals(before,after,cue,mon,claimed);
+            var expected=new ArrayList<KnockoutAnimation.Landing>();
+            if(!ambiguous)expected.add(new KnockoutAnimation.Landing(a,false,face));
+            expected.add(new KnockoutAnimation.Landing(a,false,energy));
+            expected.add(new KnockoutAnimation.Landing(b,true,foreign));
+            require(arrivals.equals(expected),"KO pile order, old copies, ambiguous identity or foreign Tool destination");
+            require(KnockoutAnimation.arrivals(before,after,cue,mon,claimed).isEmpty(),"KO stack claimed twice");
+        }
+        near(KnockoutAnimation.pileEnd(59,60),1150,"full stack cannot delay prize indefinitely");
+    }
     static void knockout(){
+        knockoutPiles();
         near(KnockoutAnimation.sample(-1).cardAlpha(),1,"queued departing card must remain visible");
         near(KnockoutAnimation.sample(850).cardAlpha(),0,"departed card remains visible");
         near(KnockoutAnimation.sample(850).ring(),0,"expired knockout glow remains");
@@ -106,6 +143,17 @@ public final class BattleMotionMeshTest {
         }
         require(BattleMotion.stagger(60,59)+.45<1.2,"large draw outlasts its presentation window");
         require(BattleMotion.numberOpacity(-1)==0&&BattleMotion.numberOpacity(1.1)==0,"damage label survives outside its cue");
+        require(BattleMotion.pendingHpChange(100,40,80,0,true)==60,"overkill reveals zero HP before contact");
+        require(BattleMotion.pendingHpChange(100,40,80,.5,true)==30,"overkill must roll over the 60 visible HP");
+        require(BattleMotion.pendingHpChange(100,20,80,.5,true)==40,"a full 80 HP loss shares the same timing");
+        require(BattleMotion.pendingHpChange(100,40,80,.99,true)==10,"last HP step disappeared early");
+        require(BattleMotion.pendingHpChange(100,40,80,1,true)==0,"overkill left pending HP");
+        require(BattleMotion.pendingHpChange(100,0,17,.9,true)==7&&BattleMotion.pendingHpChange(100,0,17,1,true)==0,
+            "a nonstandard damage amount must settle to its exact confirmed value");
+        require(BattleMotion.pendingHpChange(100,70,-20,.25,false)==-15,"healing interpolation changed");
+        require(BattleMotion.pendingHpChange(100,0,60,.05,false)==57,"non-attack damage inherited the attack steps");
+        require(BattleMotion.hpLossEmphasis(0)==0&&BattleMotion.hpLossEmphasis(.5)==1&&BattleMotion.hpLossEmphasis(1)==0,
+            "HP emphasis must stay inside the damage roll");
         for(int i=0;i<=200;i++){
             double time=i/100.0,p=BattleMotion.flight(time,.72);
             require(p>=0&&p<=1,"flight overshoots the destination");

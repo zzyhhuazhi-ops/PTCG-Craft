@@ -17,10 +17,18 @@ public final class CardSelectionAnimationTest {
         for(int[] s:new int[][]{{640,360,1},{320,480,1},{320,240,1},{1280,720,2}})for(int count=1;count<=5;count++)for(int i=0;i<count;i++){
             var r=CardSelectionAnimation.slot(s[0],s[1],s[2],count,i);var tray=CardSelectionAnimation.tray(s[0],s[1]);
             check(r.x()>=0&&r.right()<=s[0]&&r.y()>=tray.y()&&r.bottom()<=tray.bottom(),"slot outside tray");
-            check(r.bottom()<CardSelectionAnimation.candidates(s[0],s[1],s[2]).y(),"selected cards overlap candidates");
+            // The Live-style sheet keeps the selected-card tray below the
+            // scrollable search grid, so the two regions must not overlap.
+            check(r.y()>=CardSelectionAnimation.candidates(s[0],s[1],s[2]).bottom(),"selected cards overlap candidates");
+            check(tray.y()-CardSelectionAnimation.candidates(s[0],s[1],s[2]).bottom()>=13*s[2],"footer clips against grid or tray");
         }
+        check(CopyAttackPanel.lift(-20)==0&&CopyAttackPanel.lift(600)==1,"copy focus must stay at both endpoints");
+        check(Math.abs(CopyAttackPanel.lift(1000./30)-.25)<.001&&Math.abs(CopyAttackPanel.lift(100)-.58)<.001,
+            "copy face must show the slower intermediate tilt before the last enlargement");
         for(int[] s:new int[][]{{640,360,1},{360,480,1},{320,240,1},{1280,720,2}}){
-            var a=CopyAttackPanel.row(s[0],s[1],s[2],0);var b=CopyAttackPanel.row(s[0],s[1],s[2],1);
+            var a=CopyAttackPanel.row(s[0],s[1],s[2],0,2);var b=CopyAttackPanel.row(s[0],s[1],s[2],1,2);
+            var single=CopyAttackPanel.row(s[0],s[1],s[2],0,1);
+            check(single.y()>a.y()&&single.bottom()<=s[1]-34*s[2],"single copied attack should settle below the first of two");
             var heading=CopyAttackPanel.heading(s[0],s[1],s[2]);var card=CopyAttackPanel.card(s[0],s[1]);
             check(a.x()>=0&&a.right()<=s[0]&&a.bottom()<b.y(),"copy rows overlap or leave viewport");
             check(b.bottom()<=s[1]-34*s[2],"copy rows cover footer controls");

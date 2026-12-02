@@ -74,7 +74,7 @@ public record MatchRegionModel(UUID matchId, UUID viewingSeat, List<Zone> zones)
                 .map(c -> card("effect:" + c.instanceId(), c.definitionId(), !selection.candidates().contains(c) ? "仅查看 · 不符合选牌条件"
                     : selection.selected().contains(c.instanceId()) ? "已选择 · 再次点击取消" : "点击选择", names))
                 .toList(), 0, selection.inspectedCards().isEmpty() ? "仅本人可见；按名称与实例排序，不代表牌库顺序。"
-                    : "仅本人可见；查看这些牌后，选择符合条件的卡或不选，确认后重洗牌库。"));
+                    : "仅本人可见；显示效果允许查看的全部卡牌，不符合条件的牌仅供查看。"));
         }
         if (!game.resolvingTrainerCards().isEmpty()) {
             zones.add(new Zone("resolving", "正在结算的训练家", game.resolvingTrainerCards().stream().map(played->

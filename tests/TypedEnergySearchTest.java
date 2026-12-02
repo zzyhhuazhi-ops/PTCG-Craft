@@ -34,6 +34,11 @@ public final class TypedEnergySearchTest {
         var m=BeforeDamageAttackTest.fixture(a);
         int hand=m.privateView(A).hand().size();
         m.attack(A,a.id());
+        var prompt=m.effectCardPrompt(A);
+        check(prompt!=null&&prompt.minimum()==0&&prompt.candidates().isEmpty()
+            &&new HashSet<>(prompt.visibleCards()).equals(new HashSet<>(m.privateView(A).deck())),"无火能量时仍可查看己方全牌库，不能选择其他卡");
+        BeforeDamageAttackTest.reject(()->m.submitEffectCards(A,prompt.resolutionId(),prompt.step(),List.of(prompt.visibleCards().getFirst().instanceId())));
+        m.submitEffectCards(A,prompt.resolutionId(),prompt.step(),List.of());
         check(m.privateView(A).hand().size()==hand+1&&m.currentPlayer().equals(B),"牌库没有火能量时检索应什么都找不到，后续文字照常");
     }
     static void publicRecoveryPotential(){

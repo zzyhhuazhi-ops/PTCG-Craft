@@ -120,8 +120,10 @@ public final class CopyAttackProgram {
             ||!Set.of("cost_policy","source_name_contains","source_family").containsAll(effect.arguments().keySet())
             ||!"DECLARED_ATTACK".equals(effect.arguments().get("cost_policy"))
             ||effect.arguments().containsKey("source_name_contains")&&effect.arguments().get("source_name_contains").isBlank()
-            ||effect.arguments().containsKey("source_family")&&!"TERA".equals(effect.arguments().get("source_family")))
-            throw new IllegalArgumentException("复制攻击需要明确费用策略；来源筛选只接受名称片段或TERA家族");
+            ||effect.arguments().containsKey("source_family")
+                &&!"TERA".equals(effect.arguments().get("source_family"))
+                &&!("FUSION_STRIKE".equals(effect.arguments().get("source_family"))&&effect.target()==EffectTarget.OWN_BENCH))
+            throw new IllegalArgumentException("复制攻击需要明确费用策略；来源筛选只接受名称片段、TERA或己方备战汇流家族");
         validateCondition(effect);
     }
     public static void validate(AttackDefinition attack) {

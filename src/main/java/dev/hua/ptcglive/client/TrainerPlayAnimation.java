@@ -107,18 +107,19 @@ final class TrainerPlayAnimation {
         try{
             RenderSystem.setShader(()->shader);
             if(style==Style.TOOL)shader.getUniformOrDefault("ToolStyle").set(1f);
+            else shader.getUniformOrDefault("Stadium").set(style==Style.STADIUM&&opponent?1f:0f);
             shader.getUniformOrDefault("Phase").set((float)flash,(float)(frame*frameGain),(float)t.sample("frame.scale"+suffix,ms,1),(float)((ms+(style==Style.TOOL?166.666667:0))/1000));
             shader.getUniformOrDefault("Echo").set((float)t.sample("echo.alpha"+suffix,ms,t.sample("echo.alpha",ms,0)),(float)t.sample("echo.scale"+suffix,ms,t.sample("echo.scale",ms,1)),(float)sparks,quality==BattleAnimationEngine.Quality.HIGH?1f:quality==BattleAnimationEngine.Quality.MEDIUM?.65f:.35f);
             shader.getUniformOrDefault("Contour").set((float)t.sample("core.open"+suffix,ms,t.sample("core.open",ms,0)),(float)t.sample("frame.width"+suffix,ms,.095),(float)t.sample("echo.width",ms,.055),(float)t.sample("core.open.width",ms,.78));
             shader.getUniformOrDefault("Hue").set(((color>>16)&255)/255f,((color>>8)&255)/255f,(color&255)/255f,(float)t.sample(style.coreTint,ms,.1));
             double apertureHeight=t.sample(style==Style.SUPPORTER?"supporter.aperture.height":"item.aperture.height",ms,.78);
             if(style==Style.TOOL&&opponent)apertureHeight=t.sample("tool.aperture.height.opponent",ms,apertureHeight);
-            shader.getUniformOrDefault("Material").set(calibrated?1f:0f,calibrated?1.5f:1f,calibrated?1.15f:1f,(float)apertureHeight);
-            shader.getUniformOrDefault("Finish").set(style==Style.SUPPORTER?.09f:style==Style.TOOL?.07f:.025f,
+            shader.getUniformOrDefault("Material").set(calibrated?1f:0f,style==Style.STADIUM?2.35f:calibrated?1.5f:1f,calibrated?1.15f:1f,(float)apertureHeight);
+            shader.getUniformOrDefault("Finish").set(style==Style.SUPPORTER?.09f:style==Style.TOOL||style==Style.STADIUM&&opponent?.07f:.025f,
                 style==Style.SUPPORTER||style==Style.TOOL?1f:.97f,
                 style==Style.SUPPORTER||style==Style.TOOL?.7f:.85f,
-                style==Style.SUPPORTER?.35f:style==Style.TOOL?.2f:0f);
-            flashQuad(c,center);
+                style==Style.SUPPORTER?.35f:style==Style.TOOL||style==Style.STADIUM?.2f:0f);
+            BattleEffects.cardLightQuad(c,center);
         }finally{RenderSystem.defaultBlendFunc();RenderSystem.enableCull();RenderSystem.enableDepthTest();RenderSystem.disableBlend();RenderSystem.setShader(GameRenderer::getPositionTexColorProgram);}
     }
     /** Tool-only premultiplied light, using the observed 4:3 badge contour. */
@@ -136,23 +137,16 @@ final class TrainerPlayAnimation {
         try{
             RenderSystem.setShader(()->shader);
             boolean returning=prefix.equals("return.");
-            shader.getUniformOrDefault("ToolStyle").set(returning?3f:2f);
+            shader.getUniformOrDefault("ToolStyle").set(returning?3f:remove?4f:2f);
             float badgeScale=scale*(remove?1f:.94f);
             shader.getUniformOrDefault("Phase").set(core,frame,badgeScale,(float)(ms/1000));
-            shader.getUniformOrDefault("Echo").set(remove?0f:frame,badgeScale,remove?0f:(float)t.sample("attach.flash",ms,0),0f);
+            shader.getUniformOrDefault("Echo").set(remove?0f:frame,badgeScale*(remove?1f:1.12f),remove?0f:(float)t.sample("attach.flash",ms,0),0f);
             shader.getUniformOrDefault("Contour").set((float)t.sample(prefix+"opening",ms,0),.025f,.02f,1f);
-            shader.getUniformOrDefault("Hue").set(returning?.824f:remove?.93f:.9f,returning?.812f:remove?.9f:.66f,returning?.827f:1f,returning?1f:0f);
+            shader.getUniformOrDefault("Hue").set(returning?.824f:remove?.96f:.94f,returning?.812f:remove?.94f:.76f,returning?.827f:1f,returning?1f:remove?.72f:0f);
             shader.getUniformOrDefault("Material").set(1f,1.1f,1f,1f);
             shader.getUniformOrDefault("Finish").set(.035f,1f,.9f,.3f);
-            flashQuad(c,icon);
+            BattleEffects.cardLightQuad(c,icon);
         }finally{RenderSystem.defaultBlendFunc();RenderSystem.enableCull();RenderSystem.enableDepthTest();RenderSystem.disableBlend();RenderSystem.setShader(GameRenderer::getPositionTexColorProgram);}
         return true;
-    }
-    private static void flashQuad(DrawContext c,Rect center){
-        float x=center.x()-center.width()*.4f,y=center.y()-center.height()*.4f,w=center.width()*1.8f,h=center.height()*1.8f;
-        var m=c.getMatrices().peek().getPositionMatrix();var b=Tessellator.getInstance().begin(VertexFormat.DrawMode.QUADS,VertexFormats.POSITION_TEXTURE_COLOR);
-        b.vertex(m,x,y,0).texture(0,0).color(-1);b.vertex(m,x,y+h,0).texture(0,1).color(-1);
-        b.vertex(m,x+w,y+h,0).texture(1,1).color(-1);b.vertex(m,x+w,y,0).texture(1,0).color(-1);
-        BufferRenderer.drawWithGlobalProgram(b.end());
     }
 }

@@ -9,9 +9,10 @@ final class ElementalImpactRenderer {
                      double x,double y,double size,double seconds,BattleAnimationEngine.Quality quality){
         if(quality==BattleAnimationEngine.Quality.OFF||seconds<0||seconds*1000>d.timeline().durationMs-d.timeline().impactMs)return;
         double ms=d.timeline().impactMs+seconds*1000;
-        if(quality==BattleAnimationEngine.Quality.HIGH&&ElementalImpactShader.draw(c,type,x,y,size,seconds,
+        boolean reduced=quality!=BattleAnimationEngine.Quality.HIGH;
+        if(ElementalImpactShader.draw(c,type,x,y,size,seconds,
             Math.clamp(d.timeline().sample("burst.core",ms,0),0,1),Math.clamp(d.timeline().sample("burst.shell",ms,0),0,1),
-            Math.clamp(d.timeline().sample("fragment.spread",ms,0),0,2))){
+            Math.clamp(d.timeline().sample("fragment.spread",ms,0),0,2),reduced)){
             if(type==EnergyType.WATER)waterFragments(BattleEffects.mesh(c),x,y,size,seconds,
                 Math.clamp(d.timeline().sample("burst.shell",ms,0),0,1),Math.clamp(d.timeline().sample("fragment.spread",ms,0),0,2),quality);
             return;
@@ -46,35 +47,64 @@ final class ElementalImpactRenderer {
     }
     private static void waterFragments(BattleEffectMesh.Sink sink,double x,double y,double s,double t,double shell,double spread,BattleAnimationEngine.Quality q){
         if(shell<=0)return;
-        double radius=s*(.75+.12*spread);
         for(int i=0;i<6+q.branches/2;i++) {
-            double a=i*2.399+.12*t,r=radius*(.95+.17*Math.sin(i*5))+spread*s*.20;
-            double px=x+Math.cos(a)*r,py=y+Math.sin(a)*r,rotation=a+Math.PI/2;
-            double cs=Math.cos(rotation),sn=Math.sin(rotation),length=s*(.10+.09*(.5+.5*Math.sin(i*7)))*shell;
-            BattleEffectMesh.crystal((vx,vy,c)->sink.vertex(px+vx*cs-vy*sn,py+vx*sn+vy*cs,c),s*.04*shell,length*.65,tint(0xFF42E0F3,shell*.85));
+            double age=t-.13-(i%4)*.043;
+            if(age<=0)continue;
+            double phase=Math.min(1,age/(.36+.11*(i%3)));
+            double opacity=shell*Math.sin(Math.PI*phase);
+            if(opacity<.015)continue;
+            double angle=(i/2)*2.399+(i%2)*.22+.09*Math.sin(i*5);
+            double dx=Math.cos(angle),dy=Math.sin(angle);
+            double travel=s*(.61+.12*spread+(.40+.09*(i%3))*phase);
+            double cx=x+dx*travel,cy=y+dy*travel+s*.19*phase*phase;
+            double width=s*(.030+.012*(i%3))*Math.sqrt(opacity),length=width*(1.5+.65*(1-phase));
+            double prevX=0,prevY=0;
+            for(int j=0;j<=10;j++){
+                double arc=2*Math.PI*j/10,along=Math.cos(arc);
+                double across=Math.sin(arc)*width*(1-.34*along);
+                double px=cx+dx*along*length-dy*across,py=cy+dy*along*length+dx*across;
+                if(j>0){
+                    int lit=tint(0xFFCAFFFF,opacity*.94),edge=tint(0xFF39BBF5,opacity*.61);
+                    sink.vertex(cx-width*.22,cy-width*.28,lit);sink.vertex(px,py,edge);
+                    sink.vertex(prevX,prevY,edge);sink.vertex(cx-width*.22,cy-width*.28,lit);
+                }
+                prevX=px;prevY=py;
+            }
         }
     }
     private static void fire(BattleEffectMesh.Sink sink,double x,double y,double s,double t,double core,double shell,double spread,BattleAnimationEngine.Quality q) {
         double late=BattleMotion.smooth((t-.32)/.38);
         BattleEffectMesh.glow(sink,x,y,s*1.35,tint(0xFFFFAC24,Math.max(core,shell)*.8));
         BattleEffectMesh.glow(sink,x,y,s*.9,tint(0xFFFFE259,shell*.6));
-        // Reduced-quality path retains filled fire lobes instead of a coarse polygon outline.
+        // Curved tongues break into separate sheets as they rotate out of the flash.
         int lobes=Math.min(8,q.branches+3);
         for(int i=0;i<lobes;i++) {
-            double a=i*2.399+t*3.2,r=s*(.7+.08*Math.sin(i*3.8-t*5));
-            double width=s*(.20+.06*Math.sin(i*2.7+t*4));
-            BattleEffectMesh.ellipse(sink,x+Math.cos(a)*r,y+Math.sin(a)*r,width,width*1.35,
-                tint(late>.5?0xFFFF9618:0xFFFFD53C,shell*(.60+.16*Math.sin(i+t*4))));
+            double start=i*2.399+t*(2.4+.22*(i%3)),sweep=1.45+.48*Math.sin(i*3.8-t*5);
+            double previousX=0,previousY=0,previousOuterX=0,previousOuterY=0;
+            int hot=tint(late>.5?0xFFFF9D17:0xFFFFEE79,shell*(.72+.17*Math.sin(i+t*4)));
+            int rim=tint(late>.5?0xFFFF6304:0xFFFFBD2F,shell*.36);
+            for(int j=0;j<=8;j++){
+                double u=j/8.,a=start+sweep*u,r=s*(.32+.38*u+.07*Math.sin(6*u+i+t*3));
+                double thick=s*Math.sin(Math.PI*u)*(.14+.065*Math.sin(i-t*6));
+                double dx=Math.cos(a),dy=Math.sin(a);
+                double innerX=x+dx*(r-thick),innerY=y+dy*(r-thick);
+                double outerX=x+dx*(r+thick),outerY=y+dy*(r+thick);
+                if(j>0){
+                    sink.vertex(previousX,previousY,hot);sink.vertex(innerX,innerY,hot);
+                    sink.vertex(outerX,outerY,rim);sink.vertex(previousOuterX,previousOuterY,rim);
+                }
+                previousX=innerX;previousY=innerY;previousOuterX=outerX;previousOuterY=outerY;
+            }
         }
         int segments=Math.max(32,q.branches*8);
         for(int i=0;i<segments;i++) {
             double a=i*Math.PI*2/segments,b=(i+1)*Math.PI*2/segments;
             double r=s*(.70+.065*Math.sin(a*3-t*8)),rr=s*(.70+.065*Math.sin(b*3-t*8));
             BattleEffectMesh.line(sink,x+Math.cos(a)*r,y+Math.sin(a)*r,x+Math.cos(b)*rr,y+Math.sin(b)*rr,
-                Math.max(.7,s*.035),tint(0xFFFFFFB2,shell*(1-late)*.8));
+                Math.max(.7,s*.035),tint(0xFFFFFFB2,shell*(1-late)*(.46+.40*Math.sin(a*2-t*9))));
         }
         for(int i=0;i<15;i++) {
-            double a=i*2.399,reach=s*(.7+.55*(.5+.5*Math.sin(i*7.3))),w=s*(.025+.04*(.5+.5*Math.sin(i*4.1)));
+            double a=i*2.399+.14*Math.sin(t*19+i),reach=s*(.7+.55*(.5+.5*Math.sin(i*7.3)))*(.84+.16*Math.sin(t*24+i)),w=s*(.025+.04*(.5+.5*Math.sin(i*4.1)));
             double dx=Math.cos(a),dy=Math.sin(a);int color=tint(0xFFFFFFC2,core);
             sink.vertex(x-dy*w,y+dx*w,color);sink.vertex(x+dx*reach,y+dy*reach,color);
             sink.vertex(x+dy*w,y-dx*w,color);sink.vertex(x,y,color);

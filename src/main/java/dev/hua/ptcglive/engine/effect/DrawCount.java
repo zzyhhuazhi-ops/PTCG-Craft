@@ -15,7 +15,8 @@ public record DrawCount(int amount, ConditionType countType, EffectTarget countT
             throw new IllegalArgumentException("无效的抽牌数量规则");
         int amount = integer(args.get("amount"));
         if (amount < 1 || amount > 60) throw new IllegalArgumentException("抽牌 amount 必须为 1 至 60");
-        if(args.containsKey("up_to")&&(!upTo(effect)||amount!=1
+        boolean fixedOptional=upTo(effect)&&effect.target()==EffectTarget.SELF&&args.keySet().equals(Set.of("amount","up_to"));
+        if(args.containsKey("up_to")&&!fixedOptional&&(!upTo(effect)||amount!=1
             ||!args.keySet().equals(Set.of("amount","count_type","count_target","up_to"))
             ||!"PRIZE_COUNT".equals(args.get("count_type"))||!effect.target().name().equals(args.get("count_target"))
             ||!Set.of(EffectTarget.SELF,EffectTarget.OPPONENT_ACTIVE).contains(effect.target())))

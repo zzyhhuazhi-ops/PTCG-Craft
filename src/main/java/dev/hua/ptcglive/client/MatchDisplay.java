@@ -7,4 +7,6 @@ import java.util.UUID;
 public interface MatchDisplay {
     UUID matchId();
     void update(MatchSession.Snapshot next, String message);
+    /** Network recovery can freeze local controls without fabricating a state change. */
+    default void reconnectPaused(boolean paused) { }
 }

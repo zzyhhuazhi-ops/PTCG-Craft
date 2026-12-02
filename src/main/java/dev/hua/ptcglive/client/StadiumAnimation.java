@@ -7,12 +7,17 @@ import dev.hua.ptcglive.view.MatchPresentation.Cue;
 
 /** Public stadium replacement only; no rules or authoritative pile mutations. */
 final class StadiumAnimation {
-    static final double APPEAR_MS=1700, LAND_MS=2200, EXIT_START_MS=2600, EXIT_END_MS=3200;
+    static final double APPEAR_MS=1700, FIELD_ENTER_MS=1983, LAND_MS=2300, EXIT_START_MS=2600, EXIT_END_MS=3200;
     static final long DURATION_NS=3_400_000_000L;
     static long duration(Cue cue,boolean replacing){return cue.cardId()==null?800_000_000L:replacing?DURATION_NS:2_500_000_000L;}
     record Departure(CardInstance card,boolean lost){}
     static final double REJECTED_LAND_MS=2300;
-    static Rect slot(PtcgLiveTableLayout l){return new Rect(l.stadiumX(),l.stadiumY(),l.benchWidth(),l.benchHeight());}
+    /** Relative card-pose clock. The public cue, flash and field arrival keep their original clock. */
+    static double revealPoseMs(double ms,boolean opponent){
+        if(opponent)return ms<233?-1:ms-233;
+        return ms<266?-1:ms-200;
+    }
+    static Rect slot(PtcgLiveTableLayout l){return l.stadiumCard();}
     /** Two public halves share the existing Stadium area and retain individual hit targets. */
     static Rect partSlot(PtcgLiveTableLayout l,int count,int index){
         var slot=slot(l);if(count<2)return slot;
@@ -46,7 +51,24 @@ final class StadiumAnimation {
     static double exitEnd(Cue cue,boolean rejected){return exitStart(cue,rejected)+600;}
     static double exit(Cue cue,double ms,boolean rejected){return smooth((ms-exitStart(cue,rejected))/600);}
     static double rejectedFlight(double ms){return smooth((ms-APPEAR_MS)/(REJECTED_LAND_MS-APPEAR_MS));}
+    // Relative to the ordinary replacement departure. The printed face contracts in place
+    // before the last light travels to the owner's public pile.
+    static double departingFace(double elapsed){return 1-smooth((elapsed-112)/172);}
+    static double departingLight(double elapsed){return smooth((elapsed-54)/120)*(1-smooth((elapsed-260)/200));}
+    static double departingMote(double elapsed){return smooth((elapsed-300)/300);}
     static double appear(double ms){return smooth((ms-APPEAR_MS)/(LAND_MS-APPEAR_MS));}
+    static double fieldLift(double ms){
+        if(ms<FIELD_ENTER_MS||ms>=LAND_MS)return 0;
+        if(ms<2200)return 1-.13*smooth((ms-FIELD_ENTER_MS)/(2200-FIELD_ENTER_MS));
+        return .87*(1-smooth((ms-2200)/(LAND_MS-2200)));
+    }
+    static PocketTableCamera.Pose fieldPose(PocketTableCamera camera,PocketTableCamera.Pose rest,boolean opponent,double lift){
+        if(lift==0)return rest;
+        var center=camera.project(rest);var bounds=camera.bounds(rest);
+        var point=camera.plane(center.x()+bounds.width()*(opponent?.13:-.14)*lift,
+            center.y()-bounds.height()*(opponent?.34:.22)*lift,rest.y()+rest.height()*.12*lift);
+        return rest.move(point.x()-rest.x(),point.y()-rest.y(),point.z()-rest.z()).scale(1+.09*lift);
+    }
     static Rect parked(Rect slot,double ms){
         double p=appear(ms);return new Rect(slot.x()-(int)(slot.width()*.8*p),slot.y(),slot.width(),slot.height());
     }

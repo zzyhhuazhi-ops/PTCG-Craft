@@ -72,6 +72,8 @@ public final class PassiveRuleProgram {
             return;
         }
         if(effect.type().equals("pokemon_type_override")) {
+            if(effect.target()==EffectTarget.SELF&&effect.conditions().isEmpty()
+                &&effect.arguments().equals(java.util.Map.of("hand_basic_energy_types","FIRE|WATER|PSYCHIC")))return;
             if(effect.target()!=EffectTarget.SELF||!effect.conditions().isEmpty()
                 ||!effect.arguments().keySet().equals(Set.of("pokemon_name","pokemon_type"))
                 ||!"Silvally-GX".equals(effect.arguments().get("pokemon_name"))

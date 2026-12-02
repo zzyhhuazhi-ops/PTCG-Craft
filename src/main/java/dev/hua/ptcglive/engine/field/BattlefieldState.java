@@ -239,6 +239,16 @@ public final class BattlefieldState {
     public List<CardInstance> attachedEnergy(UUID player, UUID pokemonId) {
         return List.copyOf(findPokemon(state(player), pokemonId).attachedEnergy);
     }
+    public void burnAttachedEnergy(UUID owner,UUID pokemon) {
+        var host=findPokemon(state(owner),pokemon);
+        host.energyBurnTurn=turnNumber;
+        host.burnedEnergy.clear();
+        host.attachedEnergy.forEach(card->host.burnedEnergy.add(card.instanceId()));
+    }
+    public boolean energyBurned(UUID owner,UUID pokemon,UUID energy) {
+        var host=findPokemon(state(owner),pokemon);
+        return host.energyBurnTurn==turnNumber&&host.burnedEnergy.contains(energy);
+    }
     public boolean hasBench(UUID player) { return !state(player).bench.isEmpty(); }
     public boolean hasActive(UUID player) { return state(player).active != null; }
     public boolean retreated() { return retreats >= retreatLimit; }
@@ -348,6 +358,7 @@ public final class BattlefieldState {
         int multiplier=effectiveWeaknessMultiplier(affectedPlayer,pokemonId);
         pokemon.weaknessOverride=new TimedWeakness(effectOwner,Integer.MAX_VALUE,type,true,multiplier,effectSourceKind.get());
     }
+    public boolean hasWeaknessOverride(UUID owner,UUID pokemon) {return findPokemon(state(owner),pokemon).weaknessOverride!=null;}
     public EnergyType effectiveWeaknessType(UUID owner,UUID pokemonId) {
         var pokemon=findPokemon(state(owner),pokemonId);
         return pokemon.weaknessOverride==null?pokemon.profile.weaknessType():pokemon.weaknessOverride.type();
@@ -609,6 +620,29 @@ public final class BattlefieldState {
     public boolean canEvolve(UUID player, UUID targetId, String definitionId) {
         return canEvolve(player, targetId, definitionId, EvolutionPermission.STRICT);
     }
+    public boolean canLevelUp(UUID owner,UUID host,String definitionId) {
+        var field=state(owner);var target=field.active;var level=profiles.get(definitionId);
+        return owner.equals(currentPlayer)&&target!=null&&target.pokemonId.equals(host)
+            &&level!=null&&level.printedRules()==PokemonPrintedRules.LEVEL_UP
+            &&level.pokemonName()!=null&&level.pokemonName().equals(target.profile.pokemonName())
+            &&target.profile.printedRules()!=PokemonPrintedRules.LEVEL_UP&&field.turnsStarted>1
+            &&target.enteredTurn<turnNumber&&target.lastEvolvedTurn!=turnNumber&&target.lastDevolvedTurn!=turnNumber;
+    }
+    public void levelUp(UUID owner,UUID host,CardInstance card) {
+        if(!canLevelUp(owner,host,card.definitionId()))throw new IllegalStateException("只能升级符合时点的同名战斗宝可梦");
+        var target=state(owner).active;var level=requireProfile(card);var base=target.profile;
+        var attacks=new ArrayList<>(level.attacks());
+        for(var attack:base.attacks())if(level.attack(attack.id()).isEmpty())attacks.add(attack);
+        var abilities=new ArrayList<>(level.abilities());
+        for(var ability:base.abilities())if(level.ability(ability.id()).isEmpty())abilities.add(ability);
+        target.profile=new PokemonProfile(level.hitPoints(),level.retreatCost(),base.evolvesFromDefinitionId(),
+            level.weaknessType(),level.weaknessMultiplier(),level.resistanceType(),level.resistanceAmount(),
+            level.prizeCards(),attacks,abilities,level.pokemonType(),level.pokemonName(),base.evolvesFromName(),
+            level.placementRule(),level.printedRules(),base.stageTwoBaseName());
+        target.stack.add(card);
+        target.lastLevelUpTurn=turnNumber;
+        target.conditions.clear();clearProtection(target);clearAttackDamageHistory(target);
+    }
     /** Card effects can use a declared permission; callers never infer timing exceptions. */
     public boolean canEvolve(UUID player, UUID targetId, String definitionId, EvolutionPermission permission) {
         PokemonInPlay target = findPokemon(state(player), targetId);
@@ -625,7 +659,7 @@ public final class BattlefieldState {
         PokemonInPlay target=findPokemon(state(player),targetId);
         PokemonProfile evolved=profiles.get(definitionId);
         Objects.requireNonNull(permission,"进化时点许可");
-        return evolved!=null&&evolved.evolvesFromName()!=null&&evolved.evolvesFromName().equals(sourceName)
+        return evolved!=null&&evolved.matchesParentName(sourceName)
             &&evolutionTimingAllowed(player,target,permission);
     }
     /** True only for a reviewed one-stage skip, never for an ordinary direct evolution. */
@@ -643,16 +677,20 @@ public final class BattlefieldState {
         return player.equals(currentPlayer) && (permission.allowOwnerFirstTurn() || state(player).turnsStarted > 1)
             && (permission.allowJustEnteredThisTurn() || target.enteredTurn < turnNumber && target.lastDevolvedTurn != turnNumber)
             && (permission.allowAnotherEvolutionThisTurn() || target.lastEvolvedTurn != turnNumber)
+            && target.lastLevelUpTurn!=turnNumber
             && target.continuousEffects.stream().noneMatch(ContinuousEffect::preventsEvolution);
     }
     private boolean skipsExactlyOneEvolutionStage(PokemonInPlay target, PokemonProfile evolved) {
-        if (evolved.evolvesFromDefinitionId() == null) return false;
         String targetId = target.topCard().definitionId();
         PokemonProfile targetProfile = profiles.get(targetId);
+        if(evolved.stageTwoBaseName()!=null && targetProfile!=null && !targetProfile.isEvolution()
+            && evolved.stageTwoBaseName().equals(targetProfile.pokemonName()))return true;
+        if (!evolved.isEvolution()) return false;
         if (evolved.evolvesFromName() != null) {
             // By name: some Stage 1 printing named like the Stage 2's "Evolves from" must itself evolve from this
             // Pokémon; which printings the players own does not matter for the rule.
-            return evolutionsByName.getOrDefault(evolved.evolvesFromName(), List.of()).stream()
+            return java.util.Arrays.stream(evolved.evolvesFromName().split(" or "))
+                .flatMap(name -> evolutionsByName.getOrDefault(name, List.of()).stream())
                 .anyMatch(intermediate -> intermediate.evolvesFrom(targetId, targetProfile));
         }
         PokemonProfile intermediate = profiles.get(evolved.evolvesFromDefinitionId());
@@ -667,6 +705,14 @@ public final class BattlefieldState {
     }
     /** Server-only physical root; logical in-play identity must never be used as a card-zone ID. */
     public CardInstance baseCard(UUID player,UUID pokemonId) {return findPokemon(state(player),pokemonId).stack.getFirst();}
+    public CardInstance stageCard(UUID owner,UUID pokemon) {
+        var host=findPokemon(state(owner),pokemon);
+        return host.stack.size()>1 && host.profile.printedRules()==PokemonPrintedRules.LEVEL_UP ? host.stack.get(host.stack.size()-2) : host.topCard();
+    }
+    public boolean evolvedInPlay(UUID owner,UUID pokemon) {
+        var host=findPokemon(state(owner),pokemon);
+        return !host.profile.printedRules().legendHalf() && host.stack.size()>(host.profile.printedRules()==PokemonPrintedRules.LEVEL_UP?2:1);
+    }
     /**
      * A card swap is the same in-play Pokémon, not evolution, departure or a new entry.
      * Keep its logical field identity, complete state and lower evolution cards; the
@@ -775,7 +821,23 @@ public final class BattlefieldState {
         field.active = newPokemon(card);
     }
 
+    public UUID placeLegendOnBench(UUID player, CardInstance top, CardInstance bottom) {
+        var first=requireProfile(top);
+        var second=requireProfile(bottom);
+        if(first.printedRules()!=PokemonPrintedRules.LEGEND_TOP || second.printedRules()!=PokemonPrintedRules.LEGEND_BOTTOM
+            || !Objects.equals(first.pokemonName(),second.pokemonName()) || !player.equals(top.ownerId()) || !player.equals(bottom.ownerId()))
+            throw new IllegalArgumentException("传说宝可梦需要同名的上下两张卡");
+        var field=state(player);
+        if(field.bench.size()>=benchLimit.applyAsInt(player))throw new IllegalStateException("备战区已满");
+        requirePhysicalCardNotInPlay(top.instanceId());
+        var pokemon=newPokemon(bottom);
+        pokemon.stack.add(0,top);
+        field.bench.add(pokemon);
+        return pokemon.pokemonId;
+    }
+
     public void placeOnBench(UUID player, CardInstance card) {
+        if(requireProfile(card).printedRules().legendHalf())throw new IllegalArgumentException("传说卡不能单独上场");
         PlayerField field = state(player);
         int limit=benchLimit.applyAsInt(player);
         if(limit<0||limit>MAX_BENCH_SIZE)throw new IllegalStateException("当前备战区上限无效");
@@ -840,6 +902,7 @@ public final class BattlefieldState {
         for (UUID id : energyIds) removed.add(target.attachedEnergy.stream().filter(card -> card.instanceId().equals(id)).findFirst()
             .orElseThrow(() -> new IllegalArgumentException("指定卡牌不是该宝可梦附着的能量")));
         target.attachedEnergy.removeAll(removed);
+        removed.forEach(card->target.burnedEnergy.remove(card.instanceId()));
         return List.copyOf(removed);
     }
     /** Moves selected attached Energy between public in-play Pokémon without using the manual attachment counter. */
@@ -900,7 +963,7 @@ public final class BattlefieldState {
     }
     public DevolutionResult devolveByEffect(UUID owner, UUID pokemonId,Set<SpecialCondition> retainedConditions) {
         PokemonInPlay target = findPokemon(state(owner), pokemonId);
-        if (target.stack.size() < 2) throw new IllegalStateException("该宝可梦没有可退化的进化牌");
+        if (!evolvedInPlay(owner,pokemonId)) throw new IllegalStateException("该宝可梦没有可退化的进化牌");
         CardInstance removed = target.stack.removeLast();
         // The advanced rulebook treats a devolved Pokemon as newly played for evolution timing.
         target.lastDevolvedTurn = turnNumber;
@@ -927,6 +990,7 @@ public final class BattlefieldState {
         PlayerField field=state(player);
         PokemonInPlay active=field.active(),replacement=findBench(field,replacementPokemonId);
         active.attachedEnergy.removeAll(paid);
+        paid.forEach(card->active.burnedEnergy.remove(card.instanceId()));
         active.conditions.clear(); clearProtection(active);
         field.bench.remove(replacement);
         field.bench.add(active);
@@ -1103,10 +1167,16 @@ public final class BattlefieldState {
             field.bench.remove(pokemon);
             active = false;
         }
-        List<CardInstance> discarded = new ArrayList<>(pokemon.stack);
-        discarded.addAll(pokemon.attachedEnergy);
-        discarded.addAll(pokemon.attachedTools);
-        return new LeavePlayResult(pokemon.pokemonId, active, List.copyOf(discarded));
+        return new LeavePlayResult(pokemon.pokemonId, active, cardsLeavingPlay(pokemon));
+    }
+    public List<CardInstance> cardsLeavingPlay(UUID owner,UUID id) {
+        return cardsLeavingPlay(findPokemon(state(owner),id));
+    }
+    private static List<CardInstance> cardsLeavingPlay(PokemonInPlay pokemon) {
+        var cards=new ArrayList<>(pokemon.stack);
+        cards.addAll(pokemon.attachedEnergy);
+        cards.addAll(pokemon.attachedTools);
+        return List.copyOf(cards);
     }
 
     /** Promotes one Benched Pokémon after a Knock Out. It intentionally does not consume a retreat action. */
@@ -1272,6 +1342,8 @@ public final class BattlefieldState {
         final UUID pokemonId;
         final List<CardInstance> stack = new ArrayList<>();
         final List<CardInstance> attachedEnergy = new ArrayList<>();
+        int energyBurnTurn=-1;
+        final Set<UUID> burnedEnergy=new java.util.HashSet<>();
         final List<CardInstance> attachedTools = new ArrayList<>();
         final java.util.Set<String> usedAbilityIds = new java.util.LinkedHashSet<>();
         final EnumSet<SpecialCondition> conditions = EnumSet.noneOf(SpecialCondition.class);
@@ -1284,6 +1356,7 @@ public final class BattlefieldState {
         /** Damage counters this Pokémon's Poisoned / Burned puts during Pokémon Checkup; set on every application. */
         int poisonCounters = 1, burnCounters = 2, confusionCounters = 3;
         int lastEvolvedTurn = -1;
+        int lastLevelUpTurn = -1;
         String lastEvolutionFromName;
         UUID lastEvolutionCardId;
         int lastDevolvedTurn = -1;

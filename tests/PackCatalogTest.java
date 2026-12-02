@@ -8,6 +8,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Map;
 
 /**
  * One 美版 booster pack per real expansion with cards in the mod: every catalog
@@ -16,7 +17,9 @@ import java.util.HashSet;
  */
 public final class PackCatalogTest {
     public static void main(String[] args) throws Exception {
-        var packs = PackCatalog.loadBundled(); var catalog = CardCatalog.loadBase();
+        var packs = PackCatalog.loadBundled(); var catalog = CardCatalog.load();
+        var baseIds = new HashSet<String>();
+        CardCatalog.loadBase().forEach(card -> baseIds.add(card.id()));
         JsonObject identities = JsonParser.parseString(Files.readString(Path.of("tools/packs/booster/set-identities.json"))).getAsJsonObject();
         var nonBooster = new HashSet<String>();
         identities.getAsJsonArray("nonBoosterSets").forEach(e -> nonBooster.add(e.getAsJsonObject().get("setId").getAsString()));
@@ -28,7 +31,8 @@ public final class PackCatalogTest {
         for (var card : catalog) {
             String pack = owner.get(card.set());
             if (pack != null) expected.computeIfAbsent(pack, k -> new HashSet<>()).add(card.id());
-            else if (!nonBooster.contains(card.set())) throw new AssertionError("卡牌所属系列既没有补充包也没有登记为非补充包: " + card.id());
+            else if (baseIds.contains(card.id()) && !nonBooster.contains(card.set()))
+                throw new AssertionError("卡牌所属系列既没有补充包也没有登记为非补充包: " + card.id());
         }
         var seen = new HashMap<String, String>();
         String previousDate = "";
@@ -46,6 +50,19 @@ public final class PackCatalogTest {
             for (String card : actual) if (seen.putIfAbsent(card, pack.setId()) != null) throw new AssertionError("同一张卡进入了两个补充包: " + card);
         }
         if (!expected.keySet().equals(packs.keySet())) throw new AssertionError("有卡牌的扩充包与已注册补充包不一致");
+
+        // Official numbered printings, including illustration and secret rares.
+        for (var entry : Map.of("white_flare", 173, "black_bolt", 172, "celebration_30th", 190).entrySet()) {
+            var actual = new HashSet<String>();
+            packs.get(entry.getKey()).pools().values().forEach(pool -> actual.addAll(pool.keySet()));
+            if (actual.size() != entry.getValue()) throw new AssertionError("编号卡未完整进入卡包：" + entry.getKey() + " = " + actual.size());
+        }
+        if (!seen.containsKey("rsv10-5_en_173") || !seen.containsKey("zsv10-5_en_172")
+            || !seen.containsKey("bw1_en_105") || !seen.containsKey("me5-5m_en_003"))
+            throw new AssertionError("高编号卡、基本能量或独立子系列遗漏");
+        if (seen.containsKey("me5-5c_en_022")) throw new AssertionError("周年复刻 BREAK 不应绕过排除规则");
+        if (!packs.get("black_white").pools().get("common").containsKey("bw1_en_105"))
+            throw new AssertionError("普通基本能量不应误占高罕卡位");
 
         if (EconomyConfig.loadBundled().packPrice() != 20) throw new AssertionError("统一卡包售价不是 20 宝可币");
         for (String setId : packs.keySet()) {

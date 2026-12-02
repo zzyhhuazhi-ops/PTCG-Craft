@@ -138,7 +138,7 @@ public final class EffectResolutionPreflight {
                 case "reveal_hand" -> HandRevealEffect.FIELDS;
                 case "discard_hand" -> Set.of("bind","trainer_categories");
                 case "evolve_from_hand" -> HandEvolutionEffect.FIELDS;
-                case "switch" -> Set.of("bind", "pokemon_name_contains", "source_only_if_benched");
+                case "switch" -> Set.of("bind", "pokemon_name_contains", "source_only_if_benched", "chooser");
                 case "force_switch" -> Set.of("bind", "pokemon_name_contains");
                 case "gust" -> Set.of("bind", "pokemon_name_contains", "pokemon_families", "basic_pokemon_only", "remaining_hp_max");
                 case "switch_source_with_active" -> Set.of("bind");
@@ -204,6 +204,7 @@ public final class EffectResolutionPreflight {
                 case "turn_ignore_defender_damage_effects" -> Set.of("pokemon_families");
                 case "turn_choose_next_coin" -> Set.of();
                 case "turn_gx_permission" -> Set.of("pokemon_name","pokemon_type");
+                case "burn_attached_energy","return_self_to_bottom_ordered","lost_zone_hand_pokemon_per_psychic_energy" -> Set.of();
                 case "remove_attack_effects" -> Set.of("scope");
                 case "turn_ability_suppression" -> Set.of("scope","duration");
                 case "turn_extra_prize_on_attack_ko" -> TurnExtraPrizeOnAttackKo.FIELDS;

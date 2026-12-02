@@ -11,7 +11,9 @@ public final class PrintedRegulationMarksTest {
         var catalog = CardCatalog.load(); var definitions = BundledRules.loadCardDefinitions();
         var combat = BundledCombatData.load(); var formats = BundledRules.loadCurrentRulesets();
         var marks = PrintedRegulationMarks.all();
-        check(marks.size() == 14784, "every registered source identity must be classified");
+        var catalogIds = new HashSet<String>();
+        for (var c : catalog) catalogIds.add(c.id());
+        check(marks.keySet().equals(catalogIds), "classifications must exactly match registered source identities");
         for (var c : catalog) {
             check(marks.containsKey(c.id()), "missing catalog classification " + c.id());
             check(c.regulationMark().matches("[A-J]?"), "invented mark " + c.id());
@@ -61,7 +63,7 @@ public final class PrintedRegulationMarksTest {
             check(!definitions.find(id).orElseThrow().regulationMark().equals("SD100"), "fake SD100 letter retained");
             check(starter.allows(definitions.find(id).orElseThrow()), "starter fixed pool broken");
         }
-        System.out.println("PrintedRegulationMarksTest passed: 14784 classifications; exact printings, aliases, A-J, basic/reprint exceptions, UI search and server combat gate");
+        System.out.println("PrintedRegulationMarksTest passed: " + marks.size() + " classifications; exact printings, aliases, A-J, basic/reprint exceptions, UI search and server combat gate");
     }
     private static CardDefinition card(String id, String mark, CardCategory category, boolean basicEnergy) {
         return new CardDefinition(id,"测试",category,category==CardCategory.TRAINER?TrainerCategory.ITEM:TrainerCategory.NONE,mark,

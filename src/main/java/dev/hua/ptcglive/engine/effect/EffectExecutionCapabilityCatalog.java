@@ -54,6 +54,9 @@ public final class EffectExecutionCapabilityCatalog {
 
     private static void collect(EffectDefinition effect, EnumSet<EffectExecutionCapability> capabilities, List<String> reasons) {
         String type = effect.type();
+        if(type.equals("lost_zone_hand_pokemon_per_psychic_energy")){EffectSchemaValidator.validate(effect);add(capabilities,reasons,EffectExecutionCapability.REQUIRES_SELECTION,"查看对手手牌并选择要放逐的宝可梦");return;}
+        if(type.equals("return_self_to_bottom_ordered")){EffectSchemaValidator.validate(effect);add(capabilities,reasons,EffectExecutionCapability.REQUIRES_SELECTION,"选择自身和附着卡的置底顺序");return;}
+        if(type.equals("burn_attached_energy")){EffectSchemaValidator.validate(effect);add(capabilities,reasons,EffectExecutionCapability.DIRECT_SERVER,"将当前已附着能量转为火能量");return;}
         if(type.equals(RestoredPokemonRules.BENCH)||type.equals(RestoredPokemonRules.BOTTOM)) {
             RestoredPokemonRules.validate(effect);add(capabilities,reasons,type.equals(RestoredPokemonRules.BENCH)
                 ?EffectExecutionCapability.REQUIRES_SELECTION:EffectExecutionCapability.REQUIRES_PERSISTENT_SOURCE,"复原宝可梦的实际手牌或弃牌区实体操作");return;
@@ -63,7 +66,7 @@ public final class EffectExecutionCapabilityCatalog {
         if(effect.type().equals(PrizeSourceExchange.TYPE)){PrizeSourceExchange.validate(effect);add(capabilities,reasons,EffectExecutionCapability.REQUIRES_SELECTION,"私下查看暗面奖赏并用实际使用的训练家交换，保留明面奖赏");return;}
         if(EnergyDeckSwap.handles(effect)){EnergyDeckSwap.validate(effect);add(capabilities,reasons,EffectExecutionCapability.REQUIRES_SELECTION,"公开选择附着能量，再私下检索基本能量，确认后同时交换");return;}
         if(type.equals("rock_paper_scissors")){EffectSchemaValidator.validate(effect);add(capabilities,reasons,EffectExecutionCapability.REQUIRES_SELECTION,"双方秘密出拳，平局须开启新一轮选择");return;}
-        if(DrawCount.upTo(effect)) {DrawCount.from(effect);add(capabilities,reasons,EffectExecutionCapability.REQUIRES_SELECTION,"抽牌玩家自行选择零至各自剩余奖赏数");return;}
+        if(DrawCount.upTo(effect)) {DrawCount.from(effect);add(capabilities,reasons,EffectExecutionCapability.REQUIRES_SELECTION,"抽牌玩家可在卡面规定的范围内选择数量");return;}
         if(type.equals("use_opponent_hand_supporter")){EffectSchemaValidator.validate(effect);add(capabilities,reasons,EffectExecutionCapability.REQUIRES_SELECTION,"公开手牌后可选择支援者，沿原攻击续接其效果");return;}
         if(type.equals("move_all_bench_damage_to_active")||type.equals("redistribute_opponent_damage_counters")){EffectSchemaValidator.validate(effect);add(capabilities,reasons,EffectExecutionCapability.REQUIRES_SELECTION,"分阶段选择指示物来源、数量及不同的目的地");return;}
         if(type.equals("shuffle_named_bench_then_damage")||type.equals("shuffle_unchosen_opponent_bench")){PokemonEffectSelection.validate(effect);add(capabilities,reasons,EffectExecutionCapability.REQUIRES_SELECTION,"按卡面规定的选择方和数量保留备战宝可梦");return;}

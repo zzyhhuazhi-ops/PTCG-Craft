@@ -17,11 +17,12 @@ public final class GeneratedRuleBatch49Test {
     static AttackDefinition blast(){return BundledCombatData.attack(json(),EffectRegistry.standard());}
     static EnergyProfile any(int count){var units=new ArrayList<EnergyProfile.Unit>();for(int i=0;i<count;i++)units.add(new EnergyProfile.Unit(COLORS));return new EnergyProfile(units);}
     static EnergyProfile dynamic(){return new EnergyProfile(List.of(),EffectProgram.EMPTY,List.of(new EnergyProvisionRule(List.of(new ConditionDefinition(ConditionType.DAMAGE_COUNTER_COUNT,Map.of("target","SELF","value","0","comparison","=="),List.of())),any(3).units())));}
-    static ServerMatch fixture(){
+    static ServerMatch fixture(){return fixture(blast());}
+    static ServerMatch fixture(AttackDefinition printedAttack){
         var energyIds=List.of("fire","water","lightning","rainbow","double","triple","colorless","wrong","empty","dynamic");var defs=new ArrayList<CardDefinition>();var profiles=new HashMap<String,PokemonProfile>();
         for(String id:List.of("a","b","plain","evolved","fire","water","lightning","rainbow","double","triple","colorless","wrong","empty","dynamic")){
             boolean pokemon=Set.of("a","b","plain","evolved").contains(id);defs.add(new CardDefinition(id,id,pokemon?CardCategory.POKEMON:CardCategory.ENERGY,TrainerCategory.NONE,"J",Set.of("international"),pokemon&&!id.equals("evolved"),Set.of("fire","water","lightning","colorless","wrong").contains(id),60,Map.of(),EffectSupport.SUPPORTED,null));
-            if(pokemon)profiles.put(id,new PokemonProfile(600,0,id.equals("evolved")?"a":null,null,0,null,0,1,List.of(blast(),CopyAttackTest.copier()),List.of(),EnergyType.COLORLESS));
+            if(pokemon)profiles.put(id,new PokemonProfile(600,0,id.equals("evolved")?"a":null,null,0,null,0,1,List.of(printedAttack,CopyAttackTest.copier()),List.of(),EnergyType.COLORLESS));
         }
         var catalog=new CombatCatalog(profiles,Map.of("fire",EnergyType.FIRE,"water",EnergyType.WATER,"lightning",EnergyType.LIGHTNING,"colorless",EnergyType.COLORLESS,"wrong",EnergyType.GRASS),Map.of(),Map.of("rainbow",any(1),"double",any(2),"triple",any(3),"empty",any(0),"dynamic",dynamic()));
         for(int seed=0;seed<3000;seed++){

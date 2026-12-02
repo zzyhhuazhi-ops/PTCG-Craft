@@ -17,7 +17,7 @@ public final class PtcgLiveTableLayoutTest {
         var auto = PtcgLiveTableLayout.forScreen(480, 270);
         check(auto.benchWidth() >= 26 && auto.benchHeight() >= 38 && auto.activeWidth() >= 33 && auto.activeHeight() >= 47,
             "1080p 自动界面尺寸的卡太小：" + auto);
-        check(PtcgLiveTableLayout.forScreen(960, 540).ui() == 2 && auto.ui() == 1, "大界面应把图标放大 2 倍，小界面保持 1 倍");
+        check(PtcgLiveTableLayout.forScreen(960, 540).ui() == 1 && auto.ui() == 1, "Live 布局保留紧凑 HUD");
         try { PtcgLiveTableLayout.forScreen(159, 240); throw new AssertionError("过小界面应明确拒绝"); }
         catch (IllegalArgumentException expected) { }
         try { PtcgLiveTableLayout.forScreen(480, 120); throw new AssertionError("过矮界面应明确拒绝"); }
@@ -27,6 +27,20 @@ public final class PtcgLiveTableLayoutTest {
 
     private static void verify(int width, int height) {
         var layout = PtcgLiveTableLayout.forScreen(width, height);
+        var sweep=layout.turnMatBounds();
+        if(layout.live()){
+            // These side wings are visible mat pixels, outside the Trainer drop target.
+            check(sweep.contains(width*.035,height*.435)&&sweep.contains(width*.965,height*.435),
+                "回合过渡漏掉桌垫两侧："+width+"x"+height);
+            check(sweep.width()/(double)sweep.height()==width/(double)height,
+                "回合过渡采用拖牌区比例而拉伸六边形");
+            check(!layout.arena().contains(width*.035,height*.435),"侧翼正对照意外落入拖牌区域");
+        }else check(sweep.equals(layout.arena()),"竖向兼容布局的过渡范围被改动");
+        if(layout.live()){
+            for(int own:new int[]{3,5,8})for(int far:new int[]{3,5,8})
+                verifyLive(PtcgLiveTableLayout.forScreen(width,height,own,far));
+            return;
+        }
         String where = width + "x" + height + " -> " + layout;
         var result=layout.resultSheet();
         check(result.x()>=0&&result.y()>=0&&result.right()<=width&&result.bottom()<=height,"结算面板越界");
@@ -104,6 +118,53 @@ public final class PtcgLiveTableLayoutTest {
         check(layout.prompt().width() >= 8 * 9 * layout.ui(), "提示区太窄 @ " + where);
     }
 
+    private static void verifyLive(PtcgLiveTableLayout l){
+        var zones=new ArrayList<Rect>();
+        for(boolean far:new boolean[]{true,false}){
+            zones.add(l.benchTray(far));zones.add(l.activeSlot(far));zones.add(l.prizeTray(far));
+            zones.add(l.lostTray(far));zones.add(l.pileTray(far));
+            int count=l.benchCapacity(far);
+            for(int i=0;i<count;i++){
+                var r=l.benchSlot(i,count,far);var tray=l.benchTray(far);
+                check(r.x()>=tray.x()&&r.right()<=tray.right()&&r.y()>=tray.y()&&r.bottom()<=tray.bottom(),"Compact Bench outside tray");
+                check(r.height()>r.width(),"Live Bench must show the complete portrait card face");
+            }
+            int capacity=l.benchCapacity(far);
+            for(int occupied=1;occupied<=capacity;occupied++){
+                var first=l.benchCard(0,capacity,occupied,far);var last=l.benchCard(occupied-1,capacity,occupied,far);
+                check(first.x()==l.benchTray(far).x()+l.pad(),"Sparse Live Bench must fill from the left");
+                for(int i=1;i<occupied;i++)check(!l.benchCard(i-1,capacity,occupied,far).overlaps(l.benchCard(i,capacity,occupied,far)),"Compact cards overlap");
+            }
+            if(capacity>5){
+                var normal=PtcgLiveTableLayout.forScreen(l.screenWidth(),l.screenHeight());
+                check(l.benchTray(far).width()>normal.benchTray(far).width()*1.4,"Eight-card Bench must expand its tray");
+                check(l.benchSlot(0,capacity,far).width()>=normal.benchSlot(0,5,far).width()-1,"Expanded Bench must retain card size");
+            }
+        }
+        zones.add(l.avatar(true));zones.add(l.avatar(false));zones.add(l.menuButton());zones.add(l.stadiumSlot());
+        for(int i=0;i<zones.size();i++){
+            var r=zones.get(i);
+            check(r.x()>=0&&r.y()>=0&&r.right()<=l.screenWidth()&&r.bottom()<=l.screenHeight(),"Live zone leaves screen: "+r+" / "+l.screenWidth()+"x"+l.screenHeight());
+            for(int j=i+1;j<zones.size();j++)check(!r.overlaps(zones.get(j)),"Live zones overlap: "+r+" / "+zones.get(j));
+        }
+        check(l.activeHeight()>l.benchDisplayHeight(),"Active must exceed compact Bench");
+        check(l.handY()>=l.benchTray(false).bottom(),"Hand covers Bench");
+        check(l.handRaisedY()+l.handCardHeight()<=l.screenHeight(),"Hovered fan card must be fully visible");
+        check(l.prizeTray(false).right()<l.benchTray(false).x()&&l.pileTray(false).x()>l.benchTray(false).right(),"Side piles misplaced");
+        for(int count:new int[]{1,7,10,60}){
+            var row=l.handRow(count);
+            check(row.x(0)>=0&&row.x(count-1)+l.activeWidth()<=l.screenWidth(),"Hand leaves screen");
+            for(int i=0;i<count;i++){
+                var r=l.handSlot(i,count,false);double angle=Math.toRadians(l.handRotation(r));
+                double cx=r.x()+r.width()/2.,cy=r.y()+r.height()/2.;
+                for(double side:new double[]{-.45,.45}){
+                    double dx=r.width()*side,dy=r.height()*.45;
+                    check(l.handContains(r,cx+dx*Math.cos(angle)-dy*Math.sin(angle),cy+dx*Math.sin(angle)+dy*Math.cos(angle)),"Fan corner click misses");
+                }
+                check(!l.handContains(r,cx+r.width()*.6*Math.cos(angle),cy+r.width()*.6*Math.sin(angle)),"Fan accepts outside point");
+            }
+        }
+    }
     private static void add(List<Rect> regions, List<String> names, Rect area, String name) { regions.add(area); names.add(name); }
     private static void check(boolean value, String message) { if (!value) throw new AssertionError(message); }
 }

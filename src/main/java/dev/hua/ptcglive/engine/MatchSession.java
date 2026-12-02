@@ -763,6 +763,10 @@ public final class MatchSession {
                                 } else result.add(action(ActionType.TRAINER,(profile.category()==TrainerCategory.STADIUM?"放置场地：":"使用：") + name(card.definitionId()), () -> match.playTrainer(player, card.instanceId(), null), handKey(card.instanceId())));
                             }
                         });
+                        if(match.isLegendTop(card.definitionId()))for(var bottom:view.hand())
+                            if(match.canPlayLegendPair(player,card,bottom))
+                                result.add(action(ActionType.BENCH,"合体备战："+name(card.definitionId()),
+                                    ()->match.playLegendPair(player,card.instanceId(),bottom.instanceId()),handKey(card.instanceId()),handKey(bottom.instanceId())));
                         if (def.basicPokemon() && match.canPlayBasicPokemonToBench(player,card.definitionId()))
                             result.add(action(ActionType.BENCH,"备战：" + name(card.definitionId()), () -> match.playBasicPokemonToBench(player, card.instanceId()), handKey(card.instanceId())));
                         if(match.canUseEmergencyRotation(player,card.instanceId()))
@@ -772,6 +776,8 @@ public final class MatchSession {
                         if (def.category() == CardCategory.ENERGY && !match.energyAttached(player)) for (var target : pokemon) if(match.canAttachEnergy(player,card.instanceId(),target.pokemonId()))
                             result.add(action(ActionType.ATTACH,"附着 " + name(card.definitionId()) + " → " + targetLabel(own.active(), target),
                                 () -> match.attachEnergy(player, card.instanceId(), target.pokemonId()), handKey(card.instanceId()), fieldKey(target.pokemonId())));
+                        if (def.category()==CardCategory.POKEMON&&!def.basicPokemon()&&own.active()!=null&&match.canLevelUp(player,own.active().pokemonId(),card.definitionId()))
+                            result.add(action(ActionType.EVOLVE,"升级："+name(card.definitionId()),()->match.levelUp(player,own.active().pokemonId(),card.instanceId()),handKey(card.instanceId()),fieldKey(own.active().pokemonId())));
                         if (def.category() == CardCategory.POKEMON && !def.basicPokemon()) for (var target : pokemon)
                             if (match.canEvolve(player, target.pokemonId(), card.definitionId())) result.add(action(ActionType.EVOLVE,"进化：" + targetLabel(own.active(), target) + " → " + name(card.definitionId()),
                                 () -> match.evolve(player, target.pokemonId(), card.instanceId()), handKey(card.instanceId()), fieldKey(target.pokemonId())));

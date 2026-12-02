@@ -13,7 +13,7 @@ final class BattleGlowShader {
     private static ShaderProgram shader;
     private static final Identifier CORE=Identifier.of("ptcglive_mc","textures/gui/battle/electric_core_v1.png");
     private static final double[] MATERIAL_TIMES={0,33,50,66,83,100,116,150,183,216,250,283,316,350,400,450};
-    static void register(){PocketTableRenderer.register();EvolutionGlowShader.register();ElementalImpactShader.register();KnockoutAnimation.register();TrainerPlayAnimation.register();CoreShaderRegistrationCallback.EVENT.register(c->c.register(
+    static void register(){PocketTableRenderer.register();EvolutionGlowShader.register();ElementalImpactShader.register();KnockoutAnimation.register();TrainerPlayAnimation.register();AbilityAnimation.register();CoinAnimation.register();BattleAvatarShader.register();CoreShaderRegistrationCallback.EVENT.register(c->c.register(
         Identifier.of("ptcglive","battle_lightning"),VertexFormats.POSITION_TEXTURE_COLOR,p->shader=p));}
     static boolean draw(DrawContext context,double x,double y,double radius,LightningAnimationRenderer.State state,double ms) {
         var profile=state.profile;

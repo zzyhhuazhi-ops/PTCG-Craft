@@ -13,9 +13,9 @@ public final class CardCatalogTest {
         var cards = CardCatalog.loadBase();
         long coreCards = cards.stream().filter(card -> !card.set().equals("sd100")).count();
         long starterDeckCards = cards.stream().filter(card -> card.set().equals("sd100")).count();
-        // The tracked base has 13,239 IDs, plus the 811 Mega printings added in 0.7.5.
-        // BREAK entries are already excluded from these indexes.
-        if (coreCards != 13239 + 811 + 3) throw new AssertionError("Expected all 14053 core cards including Mega completion, got " + coreCards);
+        // Includes 1,169 omitted numbered printings verified against Pokecardex.
+        // BREAK entries remain excluded, including the anniversary reprint.
+        if (coreCards != 14194 + 1169) throw new AssertionError("Expected all 15363 core cards after the pack completeness audit, got " + coreCards);
         if (starterDeckCards != 438) throw new AssertionError("Expected 438 起始卡组100 cards, got " + starterDeckCards);
         var ids = new HashSet<String>();
         for (String ordinary : java.util.List.of("xy11_en_083", "xybsp_en_184"))

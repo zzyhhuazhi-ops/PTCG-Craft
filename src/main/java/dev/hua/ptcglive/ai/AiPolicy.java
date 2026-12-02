@@ -260,7 +260,7 @@ public final class AiPolicy {
                 &&estimatedDamage(p.attack(),opponent.active())>=opponent.active().hitPoints()-opponent.active().damage()
                 &&p.attack().selfDamage()<own.active().hitPoints()-own.active().damage());
         }
-        boolean hasEvolutionInHand(){return game.hand().stream().map(c->facts(c.definitionId())).filter(Objects::nonNull).anyMatch(c->c.pokemon()!=null&&c.pokemon().evolvesFromDefinitionId()!=null);}
+        boolean hasEvolutionInHand(){return game.hand().stream().map(c->facts(c.definitionId())).filter(Objects::nonNull).anyMatch(c->c.pokemon()!=null&&c.pokemon().isEvolution());}
         double benchValue(CardInstance card){if(card==null)return -10;int count=own.bench().size();if(count>=3)return -10;
             long duplicates=ours().stream().filter(p->p.topCardId().equals(card.definitionId())).count();
             boolean evolution=game.hand().stream().map(c->facts(c.definitionId())).filter(Objects::nonNull).anyMatch(c->c.pokemon()!=null&&facts(card.definitionId())!=null&&facts(card.definitionId()).pokemon()!=null&&AiDeckAnalysis.evolves(facts(card.definitionId()).pokemon(),card.definitionId(),c.pokemon()));

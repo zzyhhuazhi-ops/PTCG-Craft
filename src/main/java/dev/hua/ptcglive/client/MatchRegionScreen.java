@@ -26,11 +26,17 @@ public final class MatchRegionScreen extends Screen implements MatchDisplay {
     private String message = "", previewKey = "";
     private UUID previewSeat;
     private boolean unavailable;
+    private boolean reconnectPaused;
     public MatchRegionScreen(MatchScreen parent, MatchSession.Snapshot snapshot) {
         super(Text.literal("对局区域与卡面")); this.parent = parent; this.snapshot = snapshot;
         model = MatchRegionModel.from(snapshot); chooseOwnHand();
     }
     public UUID matchId() { return snapshot.game().matchId(); }
+    @Override public void reconnectPaused(boolean paused) {
+        reconnectPaused=paused;
+        if(paused)message="对手连接中断，正在等待重连；双方操作暂时锁定。";
+        clearAndInit();
+    }
     public boolean previewAllowed() { return !unavailable && model.allowsPreview(previewSeat, previewKey); }
     @Override public void update(MatchSession.Snapshot next, String notice) {
         parent.update(next, notice); message = notice; refreshTicks = 0;
@@ -66,6 +72,7 @@ public final class MatchRegionScreen extends Screen implements MatchDisplay {
     }
     private void changeZone(int step) { zone = Math.floorMod(zone + step, model.zones().size()); page = 0; message = ""; clearAndInit(); }
     private void sendRefresh(UUID seat) {
+        if(reconnectPaused){message="正在等待断线玩家重连。";return;}
         ClientPlayNetworking.send(new MatchIntentPayload(matchId().toString(), seat == null ? "" : seat.toString(), Math.toIntExact(snapshot.revision()), -1));
     }
     private void refresh() { if (!unavailable) sendRefresh(model.viewingSeat()); }

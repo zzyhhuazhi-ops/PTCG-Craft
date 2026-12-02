@@ -21,10 +21,16 @@ public final class MatchScreen extends Screen implements MatchDisplay {
     private int scroll, maxScroll;
     private boolean confirmConcede;
     private boolean unavailable;
+    private boolean reconnectPaused;
     private int refreshTicks;
     private long acknowledgedPresentationRevision=-1;
     public MatchScreen(MatchSession.Snapshot snapshot) { super(Text.literal("宝可梦卡牌对局")); this.snapshot = snapshot; }
     public UUID matchId() { return snapshot.game().matchId(); }
+    @Override public void reconnectPaused(boolean paused) {
+        reconnectPaused=paused;
+        if(paused)message="对手连接中断，正在等待重连；双方操作暂时锁定。";
+        clearAndInit();
+    }
     public void update(MatchSession.Snapshot next, String message) {
         if (!unavailable && next != null && next.equals(snapshot) && Objects.equals(message, this.message)) {
             refreshTicks = 0; return; // periodic unchanged refresh must not reset a pending concede confirmation
@@ -146,6 +152,7 @@ public final class MatchScreen extends Screen implements MatchDisplay {
         case CHOOSE_REPLACEMENT -> "选择替补"; case POKEMON_CHECKUP -> "回合间检查"; case TURN_END -> "回合末结算"; case FINISHED -> "对局结束";
     }; }
     private void send(int option, UUID seat) {
+        if(reconnectPaused){message="正在等待断线玩家重连。";return;}
         ClientPlayNetworking.send(new MatchIntentPayload(matchId().toString(), seat == null ? "" : seat.toString(), Math.toIntExact(snapshot.revision()), option));
     }
     @Override public void tick() {

@@ -68,6 +68,13 @@ public final class BattleEventJournal {
                     cues.set(i,new MatchPresentation.Cue(cue.kind(),cue.seat(),cue.pokemon(),cue.amount(),"招式伤害·"+parts[4],cue.cardId()));
             }
         }
+        if(operation.equals("混乱判定失败，攻击终止")){
+            for(int i=0;i<cues.size();i++){
+                var cue=cues.get(i);
+                if(cue.kind()==MatchPresentation.Kind.DAMAGE&&actor.equals(cue.seat()))
+                    cues.set(i,new MatchPresentation.Cue(cue.kind(),cue.seat(),cue.pokemon(),cue.amount(),"混乱伤害",cue.cardId()));
+            }
+        }
         if(operation.equals("混乱判定失败，攻击终止")||operation.equals("复制招式掷硬币：反面"))
             cues.add(new MatchPresentation.Cue(MatchPresentation.Kind.ATTACK,actor,null,0,operation+"；攻击失败",null));
         if(operation.startsWith("公开零伤害："))

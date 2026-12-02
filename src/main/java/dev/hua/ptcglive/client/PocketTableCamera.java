@@ -26,6 +26,7 @@ final class PocketTableCamera {
     record Point(double x,double y,double depth){}
     record Vec(double x,double y,double z){}
     record Ray(Vec origin,Vec direction){}
+    record SurfaceFrame(float x,float z,float inverseWidth,float inverseDepth){}
     record Pose(double x,double y,double z,double width,double height,double tilt,double yaw){
         Pose move(double dx,double dy,double dz){return new Pose(x+dx,y+dy,z+dz,width,height,tilt,yaw);}
         Pose scale(double factor){return new Pose(x,y,z,width*factor,height*factor,tilt,yaw);}
@@ -51,15 +52,44 @@ final class PocketTableCamera {
     final Rect viewport;
     final Settings settings;
     final boolean portrait;
+    final boolean live;
     final double cardWidth;
     final double tableDepth,actualHeight,actualDistance;
     final Matrix4f view=new Matrix4f(),projection=new Matrix4f(),clip=new Matrix4f(),inverse=new Matrix4f();
+    private SurfaceFrame surfaceFrame;
+    private PocketTableCamera layoutCamera;
+    /** Window-adaptive placement is calibrated once; viewing-camera edits only change projection. */
+    PocketTableCamera layoutCamera(){
+        if(!live)return this;
+        if(layoutCamera==null)layoutCamera=new PocketTableCamera(screenWidth,screenHeight,viewport,Settings.defaults());
+        return layoutCamera;
+    }
+    /** Calibrate once to the default composition; editing the camera must not slide printed motifs. */
+    SurfaceFrame surfaceFrame(){
+        if(surfaceFrame==null){
+            if(!live)return surfaceFrame=new SurfaceFrame(0,0,0,0);
+            // Use the supplied Live reference's aspect, not the current window's aspect.
+            // Otherwise resizing the window stretches the same physical printed circle.
+            int referenceWidth=1655,referenceHeight=1023;
+            var reference=new PocketTableCamera(referenceWidth,referenceHeight,
+                new Rect(0,0,referenceWidth,referenceHeight),Settings.defaults());
+            var center=reference.plane(referenceWidth*.5,referenceHeight*.435,0);
+            var left=reference.plane(0,referenceHeight*.435,0);
+            var right=reference.plane(referenceWidth,referenceHeight*.435,0);
+            var above=reference.plane(referenceWidth*.5,referenceHeight*.430,0);
+            var below=reference.plane(referenceWidth*.5,referenceHeight*.440,0);
+            surfaceFrame=new SurfaceFrame((float)center.x(),(float)center.z(),
+                (float)(1/(right.x()-left.x())),(float)(.010/(below.z()-above.z())));
+        }
+        return surfaceFrame;
+    }
     PocketTableCamera(int width,int height,Rect viewport,Settings settings){
         this(width,height,viewport,settings,0);
     }
     PocketTableCamera(int width,int height,Rect viewport,Settings settings,double fill){
         if(width<=0||height<=0||viewport.width()<=0||viewport.height()<=0)throw new IllegalArgumentException("Empty viewport");
         screenWidth=width;screenHeight=height;this.viewport=viewport;this.settings=settings;
+        live=width>=height&&viewport.x()==0&&viewport.y()==0&&viewport.width()==width&&viewport.height()==height;
         portrait=viewport.height()>viewport.width()*1.3;cardWidth=portrait?3.0:CARD_WIDTH;
         // Portrait columns need room for four full card rows, including the larger Active cards.
         double aspect=portrait?Math.min(.76,settings.aspect*Math.max(.28,viewport.width()/(viewport.height()*1.4))):settings.aspect;
@@ -67,7 +97,7 @@ final class PocketTableCamera {
         double pitch=Math.toRadians(settings.pitch),fy=1/Math.tan(Math.toRadians(settings.fov)/2),fx=fy*viewport.height()/viewport.width();
         // Initial centered camera; presets then frame the actual asymmetric projected mat bounds.
         double r=Math.hypot(settings.height,settings.distance);
-        for(double z:new double[]{-tableDepth/2,tableDepth/2}){
+        for(double z:live?new double[0]:new double[]{-tableDepth/2,tableDepth/2}){
             r=Math.max(r,z*Math.cos(pitch)+TABLE_WIDTH/2*fx/.92);
             r=Math.max(r,z*Math.cos(pitch)+Math.abs(z*Math.sin(pitch))*fy/.92);
         }
@@ -90,6 +120,24 @@ final class PocketTableCamera {
                 (float)((1-2*targetY/height)-scale*(1-2*cy/height)),0).scale((float)scale,(float)scale,1);
             clip.set(framing.mul(clip));
         }
+        var reference=Settings.defaults();
+        if(live&&(Math.abs(settings.pitch-reference.pitch)>1e-6||Math.abs(settings.fov-reference.fov)>1e-6
+            ||Math.abs(settings.height-reference.height)>1e-6||Math.abs(settings.distance-reference.distance)>1e-6)){
+            // Keep the physical field and side piles inside the HUD's reserved area when tuning the view.
+            // Only zoom out or translate when needed; never re-position individual cards to fit the screen.
+            double minX=Double.POSITIVE_INFINITY,minY=minX,maxX=-minX,maxY=-minX;
+            for(double x:new double[]{0,width})for(double y:new double[]{0,height*.90}){
+                var p=project(layoutCamera().plane(x,y,0));
+                minX=Math.min(minX,p.x());maxX=Math.max(maxX,p.x());minY=Math.min(minY,p.y());maxY=Math.max(maxY,p.y());
+            }
+            double scale=Math.min(1,Math.min(width*.99/(maxX-minX),height*.865/(maxY-minY)));
+            minX=width*.5+(minX-width*.5)*scale;maxX=width*.5+(maxX-width*.5)*scale;
+            minY=height*.5+(minY-height*.5)*scale;maxY=height*.5+(maxY-height*.5)*scale;
+            double dx=minX<width*.005?width*.005-minX:maxX>width*.995?width*.995-maxX:0;
+            double dy=minY<height*.025?height*.025-minY:maxY>height*.89?height*.89-maxY:0;
+            clip.set(new Matrix4f().translation((float)(2*dx/width),(float)(-2*dy/height),0)
+                .scale((float)scale,(float)scale,1).mul(clip));
+        }
         inverse.set(clip).invert();
     }
     Point project(Vec world){
@@ -103,6 +151,10 @@ final class PocketTableCamera {
         var b=new Vector4f(nx,ny,1,1).mul(inverse);b.div(b.w);
         double dx=b.x-a.x,dy=b.y-a.y,dz=b.z-a.z,n=Math.sqrt(dx*dx+dy*dy+dz*dz);
         return new Ray(new Vec(a.x,a.y,a.z),new Vec(dx/n,dy/n,dz/n));
+    }
+    Vec plane(double x,double y,double elevation){
+        var r=ray(x,y);double t=(elevation-r.origin.y)/r.direction.y;
+        return new Vec(r.origin.x+r.direction.x*t,elevation,r.origin.z+r.direction.z*t);
     }
     /** Symmetric bounds keep screen-facing hit FX centered on the actual projected world center. */
     Rect bounds(Pose pose){
@@ -127,6 +179,14 @@ final class PocketTableCamera {
     }
     private static double interpolate(double value,double start,double end,double a,double b){return a+(b-a)*(value-start)/Math.max(.001,end-start);}
     Pose card(Rect logical,PtcgLiveTableLayout layout){
+        if(live){
+            logical=layout.resizedField(logical,screenWidth,screenHeight);
+            double cx=logical.x()+logical.width()/2.,cy=logical.y()+logical.height()/2.;
+            var layoutCamera=layoutCamera();
+            var p=layoutCamera.plane(cx,cy,.025);var left=layoutCamera.plane(logical.x(),cy,.025);var right=layoutCamera.plane(logical.right(),cy,.025);
+            var top=layoutCamera.plane(cx,logical.y(),.025);var bottom=layoutCamera.plane(cx,logical.bottom(),.025);
+            return new Pose(p.x,p.y,p.z,right.x-left.x,bottom.z-top.z,0,0);
+        }
         double cx=logical.x()+logical.width()/2.,cy=logical.y()+logical.height()/2.;
         double px=x(cx,layout),pz=z(cy,layout);
         boolean sidePile=false;
@@ -147,8 +207,21 @@ final class PocketTableCamera {
         return new Pose(px,.025,pz,logical.width()/(double)layout.benchWidth()*cardWidth*scale,
             logical.height()/(double)layout.benchHeight()*cardWidth/CARD_ASPECT*scale,0,0);
     }
+    /** A tray encloses the cards' world edges; card width and center spacing use different scales. */
+    Pose tray(Rect logical,PtcgLiveTableLayout layout){
+        var p=card(logical,layout);
+        if(live)return p;
+        if(portrait)return p;
+        double inset=layout.pad()+layout.benchWidth()/2.;
+        double width=x(logical.right()-inset,layout)-x(logical.x()+inset,layout)+cardWidth+.16;
+        boolean far=logical.y()<layout.centerY();
+        var active=card(new Rect(layout.activeX(),layout.activeY(far),layout.activeWidth(),layout.activeHeight()),layout);
+        double clearance=2*(Math.abs(p.z()-active.z())-active.height()/2-.025);
+        return new Pose(p.x(),p.y(),p.z(),width,Math.min(p.height()+.22,clearance),0,0);
+    }
     /** Logical regions use the same ray, while card boundaries use their own lifted plane. */
     boolean contains(Rect logical,PtcgLiveTableLayout layout,double mouseX,double mouseY){
+        if(live)return Double.isFinite(card(logical,layout).intersect(ray(mouseX,mouseY)));
         Ray ray=ray(mouseX,mouseY);if(Math.abs(ray.direction.y)<1e-9)return false;
         double t=-ray.origin.y/ray.direction.y;if(t<0)return false;
         double px=ray.origin.x+ray.direction.x*t,pz=ray.origin.z+ray.direction.z*t;

@@ -18,7 +18,7 @@ public final class GeneratedRuleBatch56Test {
     static List<JsonObject> attacks(){var result=new ArrayList<JsonObject>();for(var f:read("combat/index.json").getAsJsonArray("files"))for(var c:read("combat/"+f.getAsString()).getAsJsonArray("cards")){
         var card=c.getAsJsonObject();if(!card.has("attacks"))continue;for(var a:card.getAsJsonArray("attacks"))if(a.toString().contains("plan_energy_discard")){var copy=a.getAsJsonObject().deepCopy();copy.addProperty("testCardId",card.get("id").getAsString());result.add(copy);}
     }return result;}
-    public static void main(String[] args){var attacks=attacks();var definitions=BundledRules.loadCardDefinitions();check(attacks.size()==112,"Unexpected real attack migration scope: "+attacks.size());int scenarios=0;
+    public static void main(String[] args){var attacks=attacks();var definitions=BundledRules.loadCardDefinitions();check(attacks.size()==112+2 /* DLR me6_en_031 and me6_en_108: Voltaic Hammer */,"Unexpected real attack migration scope: "+attacks.size());int scenarios=0;
         for(var j:attacks){String id=j.remove("testCardId").getAsString();var actual=BundledCombatData.attack(j,EffectRegistry.standard());AttackProgramRules.validate(actual);
             check(definitions.find(id).orElseThrow().effectSupport()==(INCOMPLETE.contains(id)?EffectSupport.UNSUPPORTED:EffectSupport.SUPPORTED),"Whole-card status changed during component correction "+id);
             var root=actual.effectProgram().forTrigger(EffectTrigger.BEFORE_ATTACK).getFirst().effects().getLast();var plans=root.type().equals("choice")?root.effects():List.of(root);

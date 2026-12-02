@@ -4,11 +4,11 @@ import java.util.Objects;
 
 /** Printed conditions that prevent an attack from being declared at all. */
 public record AttackUseRequirement(Type type, String pokemonName, String attackId) {
-    public enum Type { NO_SUPPORTER_IN_DISCARD, LOST_ZONE_TEN_CARDS, PREVIOUS_OWN_TURN_NAMED_ATTACK, PREVIOUS_OWN_TURN_ATTACK_NOT_USED, PREVIOUS_OWN_TURN_SOURCE_ATTACK }
+    public enum Type { NO_SUPPORTER_IN_DISCARD, TWO_ATTACHED_ENERGY_CARDS, LOST_ZONE_TEN_CARDS, PREVIOUS_OWN_TURN_NAMED_ATTACK, PREVIOUS_OWN_TURN_ATTACK_NOT_USED, PREVIOUS_OWN_TURN_SOURCE_ATTACK }
 
     public AttackUseRequirement {
         Objects.requireNonNull(type, "招式使用条件类型");
-        if (type == Type.NO_SUPPORTER_IN_DISCARD || type == Type.LOST_ZONE_TEN_CARDS) {
+        if (type == Type.NO_SUPPORTER_IN_DISCARD || type == Type.TWO_ATTACHED_ENERGY_CARDS || type == Type.LOST_ZONE_TEN_CARDS) {
             if (pokemonName != null || attackId != null)
                 throw new IllegalArgumentException("区域数量条件不能附带宝可梦或招式身份");
         } else if (type == Type.PREVIOUS_OWN_TURN_ATTACK_NOT_USED || type == Type.PREVIOUS_OWN_TURN_SOURCE_ATTACK) {

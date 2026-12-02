@@ -10,6 +10,7 @@ import dev.hua.ptcglive.engine.field.BattlefieldState;
 import dev.hua.ptcglive.engine.field.EnergyType;
 import dev.hua.ptcglive.engine.field.LeavePlayDestination;
 import dev.hua.ptcglive.engine.field.PokemonProfile;
+import dev.hua.ptcglive.engine.field.PokemonPrintedRules;
 import dev.hua.ptcglive.engine.field.SpecialCondition;
 import dev.hua.ptcglive.engine.effect.EffectTarget;
 import dev.hua.ptcglive.engine.effect.BlainesQuiz;
@@ -549,6 +550,7 @@ public final class ServerMatch {
         final Map<Knockout,Integer> printedAndPassivePrizes = new LinkedHashMap<>();
         final Map<Knockout,Set<String>> prizeCoinAbilitiesResolved=new LinkedHashMap<>();
         final Map<Knockout,Integer> coinPrizeReductions=new LinkedHashMap<>();
+        final Set<Knockout> lostAttachments = new LinkedHashSet<>();
         final Set<Knockout> lostCity = new LinkedHashSet<>();
         final Set<Knockout> disposalDecided = new LinkedHashSet<>();
         final Set<Knockout> lostCityFirst = new LinkedHashSet<>();
@@ -1094,6 +1096,14 @@ public final class ServerMatch {
         var aura=weaknessOverrideAura(owner,pokemon);
         return aura==null?battlefield.effectiveWeaknessType(owner,pokemon):EnergyType.valueOf(aura.arguments().get("weakness_type"));
     }
+    private EnergyType matchingWeakness(UUID owner,UUID pokemon,Set<EnergyType> attackTypes) {
+        var primary=currentWeaknessType(owner,pokemon);
+        if(primary==EnergyType.PSYCHIC && attackTypes.contains(EnergyType.FIGHTING)
+            && battlefield.pokemonProfile(owner,pokemon).printedRules()==PokemonPrintedRules.LEGEND_BOTTOM
+            && !battlefield.hasWeaknessOverride(owner,pokemon) && !starCipherAbilityAffects(owner,pokemon)
+            && weaknessOverrideAura(owner,pokemon)==null)return EnergyType.FIGHTING;
+        return primary;
+    }
     private int currentWeaknessBaseMultiplier(UUID owner,UUID pokemon) {
         var aura=weaknessOverrideAura(owner,pokemon);
         int amount=aura==null?battlefield.effectiveWeaknessMultiplier(owner,pokemon):Integer.parseInt(aura.arguments().get("multiplier"));
@@ -1294,7 +1304,7 @@ public final class ServerMatch {
     private CardInstance resolvingHandTrainer;
     /** Retains a server-only lexical scope while its private-card prompt is open. */
     private record PendingZone(long step, EffectDefinition contract, EffectSelectionTransaction transaction,
-                               List<CardInstance> candidates, List<CardInstance> inspectedCards, EffectExecutionContext context,
+                               List<CardInstance> candidates, List<CardInstance> inspectedCards, List<CardInstance> displayCards, EffectExecutionContext context,
                                PokemonReplacementSource replacementSource) { }
     private record PokemonReplacementSource(UUID owner,UUID pokemonId,long entry,UUID topCardId) { }
     private PendingZone pendingZone;
@@ -1784,7 +1794,7 @@ public final class ServerMatch {
         for(var listener:listeners)for(var effect:listener.effects()) {
             if(effect.sourceCardOnly()&&!listener.card().instanceId().equals(energy.instanceId()))continue;
             if(!(effect.eventPolicy() instanceof EnergyTriggerPolicy policy)||policy.ownHandOnly()&&!listener.owner().equals(sourceOwner)||policy.targetHandOnly()&&!targetOwner.equals(sourceOwner)||!policy.matches(listener.owner(),listener.host(),targetOwner,pokemonId,
-                origin,cause,definition(energy).basicEnergy()))continue;
+                origin,cause,definition(energy).basicEnergy(),energy.definitionId()))continue;
             var entry=persistentCandidate(listener,effect,bindEvent(new EffectTargetResolution.PokemonTarget(targetOwner,pokemonId),null));
             if(!triggerUnused(entry))continue;
             automaticContext(entry).preflight(effect.effectProgram(),EffectTrigger.ON_ENERGY_ATTACHED);result.add(entry);
@@ -1814,7 +1824,7 @@ public final class ServerMatch {
             if (battlefield.hasActive(owner)) field.add(battlefield.activeView(owner));
             for (var pokemon : field) for (var ability : activeAbilities(owner, pokemon.pokemonId())) {
                 if (!ability.triggered() || !(ability.eventPolicy() instanceof EnergyTriggerPolicy policy) || policy.ownHandOnly()&&!owner.equals(sourceOwner) || policy.targetHandOnly()&&!targetOwner.equals(sourceOwner) || !policy.matches(owner, pokemon.pokemonId(), targetOwner, pokemonId,
-                    origin, cause, definition(energy).basicEnergy())) continue;
+                    origin, cause, definition(energy).basicEnergy(),energy.definitionId())) continue;
                 require(ruleset.triggerTiming() == dev.hua.ptcglive.rules.TriggerTiming.AFTER_CARD_ACTIVE_PLAYER_V1,
                     "此规则包的自动触发时序尚未核验");
                 TriggeredAbilityRules.validate(ability);
@@ -2628,7 +2638,22 @@ public final class ServerMatch {
         return effect.type().equals("knock_out")&&effect.target()==EffectTarget.SELF
             ||effect.effects().stream().anyMatch(this::containsSelfKnockout);
     }
-    private EnergyType memoryType(UUID owner,UUID pokemon) {
+    private record CrystalType(long entry,UUID topCard,EnergyType type) {}
+    private final Map<UUID,CrystalType> crystalTypes=new java.util.HashMap<>();
+    private void applyCrystalType(UUID owner,UUID pokemon,CardInstance energy,UUID sourceOwner,EffectSourceZone zone) {
+        if(zone!=EffectSourceZone.HAND||!owner.equals(sourceOwner)||!definition(energy).basicEnergy())return;
+        var type=combat.energyType(energy.definitionId()).orElse(null);
+        if(type!=EnergyType.FIRE&&type!=EnergyType.WATER&&type!=EnergyType.PSYCHIC)return;
+        for(var ability:battlefield.activeAbilities(owner,pokemon)) {
+            if(ability.kind()!=AbilityDefinition.Kind.PASSIVE||ability.effectSupport()!=EffectSupport.SUPPORTED
+                ||!programHasRule(ability.effectProgram(),"pokemon_type_override")||abilitySuppressed(owner,pokemon))continue;
+            crystalTypes.put(pokemon,new CrystalType(battlefield.pokemonEntrySequence(owner,pokemon),battlefield.topCard(owner,pokemon).instanceId(),type));
+        }
+    }
+    private EnergyType overridingPokemonType(UUID owner,UUID pokemon) {
+        var crystal=crystalTypes.get(pokemon);
+        if(crystal!=null&&crystal.entry()==battlefield.pokemonEntrySequence(owner,pokemon)
+            &&crystal.topCard().equals(battlefield.topCard(owner,pokemon).instanceId()))return crystal.type();
         if(!"Silvally-GX".equals(battlefield.pokemonProfile(owner,pokemon).pokemonName())||toolEffectsDisabled(owner,pokemon))return null;
         EnergyType result=null;
         for(var tool:battlefield.printedPokemonView(owner,pokemon).attachedTools()) {
@@ -2639,7 +2664,7 @@ public final class ServerMatch {
         return result;
     }
     private EnergyType currentPrimaryPokemonType(UUID owner,UUID pokemon) {
-        var memory=memoryType(owner,pokemon);return memory!=null?memory:battlefield.pokemonProfile(owner,pokemon).pokemonType();
+        var override=overridingPokemonType(owner,pokemon);return override!=null?override:battlefield.pokemonProfile(owner,pokemon).pokemonType();
     }
     private Set<dev.hua.ptcglive.rules.PokemonFamily> currentPokemonFamilies(UUID owner,UUID pokemon) {
         var result=java.util.EnumSet.noneOf(dev.hua.ptcglive.rules.PokemonFamily.class);
@@ -2668,7 +2693,7 @@ public final class ServerMatch {
             var fallback=battlefield.pokemonProfile(owner,pokemonId).pokemonType();
             if(fallback!=null)result.add(fallback);
         } else result.addAll(printed);
-        var memory=memoryType(owner,pokemonId);if(memory!=null){result.clear();result.add(memory);}
+        var override=overridingPokemonType(owner,pokemonId);if(override!=null){result.clear();result.add(override);}
         if(resolvingCurrentPokemonTypes)return Set.copyOf(result);
         resolvingCurrentPokemonTypes=true;
         try {
@@ -2683,7 +2708,7 @@ public final class ServerMatch {
         return Set.copyOf(result);
     }
     private Set<EnergyType> attackDamageTypes(UUID owner,UUID pokemonId,AttackDefinition attack) {
-        if(memoryType(owner,pokemonId)!=null)return currentPokemonTypes(owner,pokemonId);
+        if(overridingPokemonType(owner,pokemonId)!=null)return currentPokemonTypes(owner,pokemonId);
         var printed=battlefield.pokemonProfile(owner,pokemonId).pokemonType();
         // A body materialized with an explicit different type (copied/synthetic attack) uses that type alone.
         // Otherwise live added Pokémon types also apply to its attacks.
@@ -2922,8 +2947,13 @@ public final class ServerMatch {
                         new ServerConditionContext(owner,source.pokemonId()),effect->effect.type().equals("basic_energy_multiplier_aura"))));
             if(doubled) {
                 var unit=new dev.hua.ptcglive.engine.field.EnergyProfile.Unit(Set.of(EnergyType.GRASS));
-                return new dev.hua.ptcglive.engine.field.EnergyProfile(List.of(unit,unit),profile.passiveProgram(),List.of(),profile.automaticEffects(),profile.attachmentRule());
+                profile=new dev.hua.ptcglive.engine.field.EnergyProfile(List.of(unit,unit),profile.passiveProgram(),List.of(),profile.automaticEffects(),profile.attachmentRule(),profile.handDiscardCost());
             }
+        }
+        if(phase!=MatchPhase.POKEMON_CHECKUP&&battlefield.energyBurned(owner,host,card.instanceId())) {
+            var fire=new dev.hua.ptcglive.engine.field.EnergyProfile.Unit(Set.of(EnergyType.FIRE));
+            return new dev.hua.ptcglive.engine.field.EnergyProfile(java.util.Collections.nCopies(profile.unitCount(),fire),
+                profile.passiveProgram(),List.of(),profile.automaticEffects(),profile.attachmentRule(),profile.handDiscardCost());
         }
         return profile;
     }
@@ -3133,6 +3163,37 @@ public final class ServerMatch {
                     &&battlefield.canEvolveFromNameAlias(player,target,definition,permission,effect.arguments().get("pokemon_name")))return true;
         return false;
     }
+    public boolean canLevelUp(UUID player,UUID target,String definition) {
+        return battlefield!=null&&!pokemonPlayLocked(player,definition)&&battlefield.canLevelUp(player,target,definition);
+    }
+    public void levelUp(UUID player,UUID target,UUID cardId) {
+        requireTurn(player);requireCombatConfigured();
+        var own=state(player);var card=cardInHand(own,cardId);
+        require(canLevelUp(player,target,card.definitionId()),"当前无法升级这只宝可梦");
+        battlefield.levelUp(player,target,card);own.hand.remove(card);syncField(player);
+        captureCardPlayedEvent(player,card);recordReplay(player,"升级战斗宝可梦");
+        settleHitPointChanges();drainTriggeredAbilities();
+    }
+    public boolean isLegendTop(String id) {return combat.pokemon(id).map(p->p.printedRules()==PokemonPrintedRules.LEGEND_TOP).orElse(false);}
+    public boolean canPlayLegendPair(UUID player, CardInstance first, CardInstance second) {
+        if(battlefield==null || !first.ownerId().equals(player) || !second.ownerId().equals(player)
+            || state(player).bench.size()>=benchLimit(player))return false;
+        var top=combat.pokemon(first.definitionId()).orElse(null);
+        var bottom=combat.pokemon(second.definitionId()).orElse(null);
+        return top!=null && top.printedRules()==PokemonPrintedRules.LEGEND_TOP
+            && bottom!=null && bottom.printedRules()==PokemonPrintedRules.LEGEND_BOTTOM
+            && Objects.equals(top.pokemonName(),bottom.pokemonName()) && !pokemonPlayLocked(player,second);
+    }
+    public void playLegendPair(UUID player,UUID upper,UUID lower) {
+        requireTurn(player);requireCombatConfigured();
+        var own=state(player);var top=cardInHand(own,upper);var bottom=cardInHand(own,lower);
+        require(canPlayLegendPair(player,top,bottom),"需要同时从手牌使用同名的传说卡上下部分");
+        var host=battlefield.placeLegendOnBench(player,top,bottom);
+        own.hand.remove(top);own.hand.remove(bottom);syncField(player);
+        capturePokemonChangeEvent(EffectTrigger.ON_ENTER_PLAY,player,host,PokemonChangeTriggerPolicy.Source.HAND);
+        captureCardPlayedEvent(player,bottom);
+        recordReplay(player,"将一对传说卡放到备战区");settleHitPointChanges();drainTriggeredAbilities();
+    }
     public boolean canPlayBasicPokemonToBench(UUID player,String definition) {
         return battlefield!=null&&state(player).bench.size()<benchLimit(player)&&fieldCardDefinition(definition).basicPokemon()&&!pokemonPlayLocked(player,definition);
     }
@@ -3230,6 +3291,7 @@ public final class ServerMatch {
         if(requirement==null)return true;
         return switch(requirement.type()) {
             case NO_SUPPORTER_IN_DISCARD -> discardCount(player,Map.of("trainer_category","SUPPORTER"))==0;
+            case TWO_ATTACHED_ENERGY_CARDS -> battlefield.attachedEnergy(player,pokemon).size()>=2;
             case LOST_ZONE_TEN_CARDS -> p.lostZone.size()>=10;
             case PREVIOUS_OWN_TURN_NAMED_ATTACK -> p.previousTurnNamedAttacks.contains(
                 new NamedAttack(requirement.pokemonName(),requirement.attackId()));
@@ -3599,7 +3661,7 @@ public final class ServerMatch {
                 sharedUsage.markerUsed(p.id,dev.hua.ptcglive.engine.effect.SharedUsageLimit.GX,turnNumber),
                 sharedUsage.markerUsed(p.id,dev.hua.ptcglive.engine.effect.SharedUsageLimit.VSTAR,turnNumber),
                 java.util.stream.IntStream.range(0,p.prizes.size()).filter(slot->p.faceUpPrizeIds.contains(p.prizes.get(slot).instanceId()))
-                    .mapToObj(slot->new MatchClientView.Player.FaceUpPrize(slot,p.prizes.get(slot).definitionId())).toList()));
+                    .mapToObj(slot->new MatchClientView.Player.FaceUpPrize(slot,p.prizes.get(slot).definitionId())).toList(),benchLimit(p.id)));
         }
         return List.copyOf(views);
     }
@@ -3679,7 +3741,7 @@ public final class ServerMatch {
         return currentPokemonView(player,battlefield.activeView(player));
     }
     private BattlefieldState.PokemonView currentPokemonView(UUID owner,BattlefieldState.PokemonView view) {
-        var type=memoryType(owner,view.pokemonId());if(type==null||type==view.pokemonType())return view;
+        var type=overridingPokemonType(owner,view.pokemonId());if(type==null||type==view.pokemonType())return view;
         return new BattlefieldState.PokemonView(view.pokemonId(),view.topCardId(),view.hitPoints(),view.damage(),view.attachedEnergyIds(),
             view.conditions(),view.evolutionCardIds(),view.attachedEnergyCardIds(),view.attachedTools(),view.continuousEffectZh(),type);
     }
@@ -4419,10 +4481,10 @@ public final class ServerMatch {
             &&combat.pokemon(card.definitionId()).filter(p->p.pokemonName()!=null&&p.pokemonName().contains(selectionArgs.get("pokemon_name_contains"))).isEmpty())return false;
         if(selectionArgs.containsKey("evolves_from_name")) {
             var pokemon=combat.pokemon(card.definitionId()).orElse(null);
-            if(pokemon==null||pokemon.evolvesFromDefinitionId()==null)return false;
-            var parent=combat.fieldPokemon(pokemon.evolvesFromDefinitionId()).orElse(null);
-            String printedParent=pokemon.evolvesFromName()!=null?pokemon.evolvesFromName():parent==null?null:parent.pokemonName();
-            if(!selectionArgs.get("evolves_from_name").equals(printedParent))return false;
+            if(pokemon==null||!pokemon.isEvolution())return false;
+            var parent=pokemon.evolvesFromDefinitionId()==null?null:combat.fieldPokemon(pokemon.evolvesFromDefinitionId()).orElse(null);
+            String name=selectionArgs.get("evolves_from_name");
+            if(pokemon.evolvesFromName()!=null ? !pokemon.matchesParentName(name) : parent==null||!name.equals(parent.pokemonName()))return false;
         }
         if(selectionArgs.containsKey("evolves_from_name_contains")) {
             var pokemon=combat.pokemon(card.definitionId()).orElse(null);
@@ -5593,6 +5655,9 @@ public final class ServerMatch {
                     dev.hua.ptcglive.engine.effect.TurnGxPermission.from(effect);
                     require(resumable&&!automatic&&trainerResolution(),"本回合GX许可须来自训练家结算");
                 }
+                case "lost_zone_hand_pokemon_per_psychic_energy" -> require(resumable&&source!=null&&origin.kind()==EffectOrigin.Kind.ATTACK,"须由攻击者查看对手手牌");
+                case "return_self_to_bottom_ordered" -> require(resumable&&source!=null&&origin.kind()==EffectOrigin.Kind.ATTACK,"须由招式使用者返回牌库底");
+                case "burn_attached_energy" -> require(resumable&&!automatic&&source!=null,"能量燃烧须由宝可梦主动发动");
                 case "remove_attack_effects" -> {
                     dev.hua.ptcglive.engine.effect.RemoveAttackEffects.both(effect);
                     require(resumable&&!automatic&&trainerResolution(),"清除招式效果须由训练家结算");
@@ -5788,7 +5853,7 @@ public final class ServerMatch {
         }
         @Override public boolean requiresCardSelection(EffectDefinition effect) {
             return resumable && (dev.hua.ptcglive.engine.effect.ZoneSelectionEffect.handles(effect)
-                ||effect.type().equals(RestoredPokemonRules.BENCH)
+                ||effect.type().equals(RestoredPokemonRules.BENCH)||effect.type().equals("return_self_to_bottom_ordered")||effect.type().equals("lost_zone_hand_pokemon_per_psychic_energy")
                 ||effect.type().equals(dev.hua.ptcglive.engine.effect.DistinctBenchEnergy.TYPE)
                 ||effect.type().equals(dev.hua.ptcglive.engine.effect.TopPrizeSwap.INSPECT)
                 ||effect.type().equals(dev.hua.ptcglive.engine.effect.PrizeSourceExchange.TYPE)
@@ -6226,7 +6291,7 @@ public final class ServerMatch {
                     var healed=new ArrayList<EffectTargetResolution.PokemonTarget>();
                     for (EffectTargetResolution.PokemonTarget target : healingTargets(effect)) {
                         var pokemon=battlefield.pokemonView(target.owner(),target.pokemonId());
-                        int amount=healing.damageToHeal(pokemon.hitPoints(),pokemon.damage(),attackDamageToOpponentActive());
+                        int amount=healingAmount(effect,healing,pokemon);
                         if(effect.arguments().containsKey("extra_per_discard_definition_ids")) {
                             var names=dev.hua.ptcglive.engine.effect.TurnHistoryCondition.values(effect.arguments().get("extra_per_discard_definition_ids"));
                             int copies=(int)state(actor).discard.stream().filter(card->names.contains(card.definitionId())&&!resolvingTrainers.contains(card.instanceId())).count();
@@ -6412,6 +6477,7 @@ public final class ServerMatch {
                         state(actor).gxPermissions.add(new TimedGxPermission(turnNumber,rule,origin,handPlayedSupporter(origin)));
                     recordReplay(actor,"本回合"+(rule.water()?"水属性宝可梦":"基格尔德GX")+"可以再次使用GX招式");
                 }
+                case "burn_attached_energy" -> battlefield.burnAttachedEnergy(actor,source);
                 case "turn_choose_next_coin" -> {
                     dev.hua.ptcglive.engine.effect.TurnCoinChoice.validate(effect);
                     state(actor).nextCoinChoiceTurn=turnNumber;
@@ -6958,6 +7024,11 @@ public final class ServerMatch {
                 case "exchange_prize_with_source" -> !copiedSupporter&&!faceDownPrizes(actor).isEmpty();
                 case "turn_supporter_limit", "win_game", "reset_prizes", "resolve_hp_guess", "resolve_trainer_recovery_bargain", "extra_turn", "discard_recover_named_supporter" -> true;
                 case "turn_choose_next_coin" -> true;
+                case "lost_zone_hand_pokemon_per_psychic_energy" -> !other(actor).hand.isEmpty();
+                case "return_self_to_bottom_ordered" -> source!=null&&publicFieldTargets(actor).stream().anyMatch(t->t.pokemonId().equals(source));
+                case "burn_attached_energy" -> battlefield.attachedEnergy(actor,source).stream().anyMatch(card->
+                    !battlefield.energyBurned(actor,source,card.instanceId())
+                        &&currentEnergyProfile(actor,source,card).units().stream().anyMatch(u->!u.selectableTypes().equals(Set.of(EnergyType.FIRE))));
                 case "turn_gx_permission" -> state(actor).gxPermissions.stream().noneMatch(p->p.turn()==turnNumber&&p.rule().equals(dev.hua.ptcglive.engine.effect.TurnGxPermission.from(effect)));
                 case "remove_attack_effects" -> attackEffectsRemovable(actor,dev.hua.ptcglive.engine.effect.RemoveAttackEffects.both(effect),origin);
                 case "turn_ability_suppression" -> dev.hua.ptcglive.engine.effect.TurnAbilitySuppression.acrossZones(effect)
@@ -7008,7 +7079,7 @@ public final class ServerMatch {
                 case "shuffle_random_hand" -> !state(exactlyOneOwner(effect)).hand.isEmpty();
                 case "heal" -> (!HealingEffect.discardSourceAfterHealing(effect)||emergencyJellySource()!=null)
                     &&healingTargets(effect).stream().anyMatch(target -> {
-                    var p=battlefield.pokemonView(target.owner(),target.pokemonId());return !healingBlocked(target.owner(),target.pokemonId())&&HealingEffect.from(effect).damageToHeal(p.hitPoints(),p.damage(),attackDamageToOpponentActive())>0;
+                    var p=battlefield.pokemonView(target.owner(),target.pokemonId());return !healingBlocked(target.owner(),target.pokemonId())&&healingAmount(effect,HealingEffect.from(effect),p)>0;
                 });
                 case "poison", "burn", "paralyze", "sleep", "confuse" -> {
                     var target = exactlyOnePokemon(effect);
@@ -7342,6 +7413,12 @@ public final class ServerMatch {
             String raw = effect.arguments().get("counters");
             return raw == null ? BattlefieldState.defaultCheckupCounters(condition) : Integer.parseInt(raw);
         }
+        private int healingAmount(EffectDefinition effect,HealingEffect healing,BattlefieldState.PokemonView recipient) {
+            String type=effect.arguments().get("per_source_energy_card");
+            if(type==null)return healing.damageToHeal(recipient.hitPoints(),recipient.damage(),attackDamageToOpponentActive());
+            int cards=number(ConditionType.ENERGY_COUNT,EffectTarget.SELF,Map.of("energy_type",type,"count_mode","CARDS"));
+            return Math.min(recipient.damage(),cards*healing.amount());
+        }
         private void movePokemon(EffectDefinition effect, LeavePlayDestination destination) {
             EffectTargetResolution.PokemonTarget target = exactlyOnePokemon(effect);
             movePokemonOutOfPlay(actor, target.owner(), target.pokemonId(), destination, true,
@@ -7575,12 +7652,12 @@ public final class ServerMatch {
                         ? state(actor).handPlays.stream().anyMatch(id->definitions.find(id).map(card->card.battleStyles().contains(
                             dev.hua.ptcglive.rules.BattleStyle.valueOf(arguments.get("battle_style")))).orElse(false))
                         : dev.hua.ptcglive.engine.effect.TurnHistoryCondition.values(arguments.get("definition_ids")).stream().anyMatch(state(actor).handPlays::contains));
-                case IS_EVOLVED -> pokemon(target).evolutionCardIds().size()>1;
+                case IS_EVOLVED -> battlefield.evolvedInPlay(owner(target),pokemon(target).pokemonId());
                 case EVOLVED_THIS_TURN -> arguments.containsKey("from_pokemon_name")
                     ? battlefield.evolvedThisTurnFrom(owner(target),pokemon(target).pokemonId(),arguments.get("from_pokemon_name"))
                     : battlefield.evolvedThisTurn(owner(target),pokemon(target).pokemonId());
-                case IS_STAGE -> evolutionStageDepth(pokemon(target).topCardId())==Integer.parseInt(arguments.get("stage"));
-                case IS_BASIC -> fieldCardDefinition(pokemon(target).topCardId()).basicPokemon();
+                case IS_STAGE -> evolutionStageDepth(battlefield.stageCard(owner(target),pokemon(target).pokemonId()).definitionId())==Integer.parseInt(arguments.get("stage"));
+                case IS_BASIC -> fieldCardDefinition(battlefield.stageCard(owner(target),pokemon(target).pokemonId()).definitionId()).basicPokemon();
                 case IS_ACTIVE -> {
                     var view = pokemon(target);
                     var active = battlefield.hasActive(owner(target)) ? battlefield.printedActiveView(owner(target)) : null;
@@ -8076,7 +8153,7 @@ public final class ServerMatch {
     }
     private boolean matchesPokemonStage(dev.hua.ptcglive.engine.effect.PokemonSelectionScope.Stage required,EffectTargetResolution.PokemonTarget target) {
         if(required==null)return true;
-        int depth=evolutionStageDepth(battlefield.topCard(target.owner(),target.pokemonId()).definitionId());
+        int depth=evolutionStageDepth(battlefield.stageCard(target.owner(),target.pokemonId()).definitionId());
         return switch(required) {
             case BASIC -> depth==0;
             case EVOLUTION -> depth>=1;
@@ -8093,6 +8170,7 @@ public final class ServerMatch {
             if(definition==null)return -1;
             if(combat.fieldDefinition(definition).basicPokemon())return depth;
             var profile=combat.fieldPokemon(current).orElse(null);
+            if(profile!=null&&profile.stageTwoBaseName()!=null)return depth==0?2:-1;
             if(profile!=null&&profile.printedRules()==dev.hua.ptcglive.engine.field.PokemonPrintedRules.RESTORED)return depth==0?-1:depth;
             if(profile==null||profile.evolvesFromDefinitionId()==null)return -1;
             current=profile.evolvesFromDefinitionId();
@@ -8691,7 +8769,8 @@ public final class ServerMatch {
     public EffectCardPrompt effectCardPrompt(UUID recipient) {
         if(pendingPrizeSearch!=null) {
             var search=pendingPrizeSearch;require(search.owner().equals(recipient),"只有梦境球使用者能查看自己的牌库");
-            return new EffectCardPrompt(search.id(),0,"梦境球：选择1张宝可梦放到备战区（可以不选）",0,1,search.candidates(),List.copyOf(search.selected()),search.deck());
+            return new EffectCardPrompt(search.id(),0,"梦境球：选择1张宝可梦放到备战区（可以不选）",0,1,search.candidates(),List.copyOf(search.selected()),search.deck().stream()
+                .sorted(java.util.Comparator.comparing(CardInstance::definitionId).thenComparing(card->card.instanceId().toString())).toList());
         }
         require((pendingResolution!=null||pendingEnergyHandCost!=null)&&pendingChoicePlayer().equals(recipient)&&hasPendingCardSelection(),"你无权查看此选牌步骤");
         if(pendingEnergyHandCost!=null) {
@@ -8713,11 +8792,15 @@ public final class ServerMatch {
                 case BENCH -> "选择对手展示手牌中HP不超过70的基础宝可梦，放到其备战区";
                 case DISCARD -> "选择自己的手牌弃置";
             };
-            return new EffectCardPrompt(pendingResolution.id(),pending.step(),label,prompt.minimum(),prompt.maximum(),pending.candidates(),List.copyOf(pendingZoneSelected));
+            var visible=Set.of(HandSelectionDestination.DECK_BENCH,HandSelectionDestination.DECK_DISCARD_REST_HAND).contains(pending.destination())
+                &&revealedDeckChoice!=null?revealedDeckChoice.window():List.<CardInstance>of();
+            return new EffectCardPrompt(pendingResolution.id(),pending.step(),label,prompt.minimum(),prompt.maximum(),pending.candidates(),List.copyOf(pendingZoneSelected),visible);
         }
         if(pendingCustomCards!=null) {
             var pending=pendingCustomCards;var prompt=pending.transaction().promptFor(recipient);
             String label=switch(pending.effect().type()) {
+                case "lost_zone_hand_pokemon_per_psychic_energy" -> "查看对手手牌，选择至多"+prompt.maximum()+"张宝可梦放入放逐区";
+                case "return_self_to_bottom_ordered" -> "依次选择全部卡牌放回牌库底（先选的在最下方）";
                 case "shuffle_hand_keep" -> "选择要保留的2张手牌，其余手牌洗回牌库";
                 case "discard_hand_keep" -> "选择要保留的"+(pending.effect().arguments().get("minimum").equals("0")?"至多4张":"1张")+"手牌，其余手牌弃置";
                 case "split_basic_energy_search" -> pending.stage()==CustomCardStage.CRISPIN_HAND?"选择其中1张基本能量加入手牌":"选择至多2张不同属性的基本能量";
@@ -8738,7 +8821,10 @@ public final class ServerMatch {
                     ?"选择对方的1张宝可梦道具、特殊能量或场上场地放入放逐区":"选择场上的1张宝可梦道具或场地放入放逐区";
                 default -> "选择卡牌";
             };
-            return new EffectCardPrompt(pendingResolution.id(),pending.step(),label,prompt.minimum(),prompt.maximum(),pending.candidates(),List.copyOf(pendingZoneSelected),pending.window());
+            var visible=pending.window();
+            if(pending.stage()==CustomCardStage.INITIAL&&Set.of("split_basic_energy_search","resolve_energy_deck_swap").contains(pending.effect().type()))
+                visible=visible.stream().sorted(java.util.Comparator.comparing(CardInstance::definitionId).thenComparing(card->card.instanceId().toString())).toList();
+            return new EffectCardPrompt(pendingResolution.id(),pending.step(),label,prompt.minimum(),prompt.maximum(),pending.candidates(),List.copyOf(pendingZoneSelected),visible);
         }
         if (pendingAttachedEnergy != null) {
             var prompt = pendingAttachedEnergy.transaction().promptFor(recipient);
@@ -8775,7 +8861,7 @@ public final class ServerMatch {
                 var next=new ArrayList<>(selected);next.add(card);return distinctPrintedPokemonTypes(next);}).toList();
         }
         return new EffectCardPrompt(pendingResolution.id(), pendingZone.step(), effectLabel(pendingZone.contract()),
-            prompt.minimum(), prompt.maximum(), candidates, List.copyOf(pendingZoneSelected), pendingZone.inspectedCards());
+            prompt.minimum(), prompt.maximum(), candidates, List.copyOf(pendingZoneSelected), pendingZone.displayCards());
     }
     private EffectCardPrompt requireCardPrompt(UUID player, UUID resolutionId, long step) {
         if(pendingPrizeSearch!=null){requireNoToolOverflow();requirePhase(MatchPhase.PRIZE_SELECTION);}
@@ -9259,7 +9345,10 @@ public final class ServerMatch {
         List<CardInstance> capturedWindow=operation.discardTopCount()>0?window:benchSearchLimit==0?List.of():coinLimit>=0?(coinLimit==0?List.of():window):null;
         var transaction = openEffectZoneSelection(actor, contract, selection.step(), context,capturedWindow);
         pendingZone = new PendingZone(selection.step(), contract, transaction, candidates,
-            operation.topCount() > 0 || operation.bottomCount() > 0 ? window : List.of(), context,replacement);
+            operation.topCount() > 0 || operation.bottomCount() > 0 ? window : List.of(),
+            operation.source()==EffectTargetResolution.Zone.DECK || operation.source()==EffectTargetResolution.Zone.DISCARD
+                || operation.topCount()>0 || operation.bottomCount()>0
+                ? (coinLimit==0||benchSearchLimit==0?List.of():window) : List.of(), context,replacement);
         pendingZoneSelected.clear();
     }
     private List<CardInstance> lostZoneAttachmentCandidates(UUID actor,EffectDefinition effect) {
@@ -9320,11 +9409,14 @@ public final class ServerMatch {
         boolean prizeExchange=effect.type().equals(dev.hua.ptcglive.engine.effect.PrizeSourceExchange.TYPE);
         boolean topPrize=effect.type().equals(dev.hua.ptcglive.engine.effect.TopPrizeSwap.INSPECT);
         boolean restored=effect.type().equals(RestoredPokemonRules.BENCH);
+        boolean orderSelf=effect.type().equals("return_self_to_bottom_ordered");
+        boolean hurl=effect.type().equals("lost_zone_hand_pokemon_per_psychic_energy");
         boolean benchEnergy=effect.type().equals(dev.hua.ptcglive.engine.effect.DistinctBenchEnergy.TYPE);
-        if(!effect.type().equals(BlainesQuiz.SELECT)&&!effect.type().equals(CedricQuiz.SELECT)&&!keepHand&&!lostVacuum&&!devolution&&!bargain&&!energySwap&&!prizeExchange&&!topPrize&&!benchEnergy&&!restored&&!dev.hua.ptcglive.engine.effect.Sv85TrainerEffects.handles(effect))return false;
+        if(!effect.type().equals(BlainesQuiz.SELECT)&&!effect.type().equals(CedricQuiz.SELECT)&&!keepHand&&!lostVacuum&&!devolution&&!bargain&&!energySwap&&!prizeExchange&&!topPrize&&!benchEnergy&&!restored&&!orderSelf&&!hurl&&!dev.hua.ptcglive.engine.effect.Sv85TrainerEffects.handles(effect))return false;
         if(effect.type().equals(BlainesQuiz.SELECT))BlainesQuiz.validate(effect);
         else if(effect.type().equals(CedricQuiz.SELECT))CedricQuiz.validate(effect);
         else if(restored)RestoredPokemonRules.validate(effect);
+        else if(orderSelf||hurl)dev.hua.ptcglive.engine.effect.EffectSchemaValidator.validate(effect);
         else if(benchEnergy)dev.hua.ptcglive.engine.effect.DistinctBenchEnergy.validate(effect);
         else if(topPrize)dev.hua.ptcglive.engine.effect.TopPrizeSwap.validate(effect);
         else if(prizeExchange)dev.hua.ptcglive.engine.effect.PrizeSourceExchange.validate(effect);
@@ -9337,6 +9429,16 @@ public final class ServerMatch {
         int minimum=0,maximum;
         if(keepHand&&!discardKeep&&own.hand.size()<=2||discardKeep&&own.hand.isEmpty()) {pendingResolution.continuation().completeCardSelection(selection.step());return true;}
         switch(effect.type()) {
+            case "lost_zone_hand_pokemon_per_psychic_energy" -> {
+                window=List.copyOf(other(actor).hand);
+                candidates=window.stream().filter(card->definition(card).category()==CardCategory.POKEMON).toList();
+                int energy=context.number(ConditionType.ENERGY_COUNT,EffectTarget.SELF,Map.of("count_mode","UNITS","energy_type","PSYCHIC"));
+                maximum=Math.min(energy,candidates.size());
+            }
+            case "return_self_to_bottom_ordered" -> {
+                window=battlefield.cardsLeavingPlay(actor,((ServerEffectExecutionContext)context).source);
+                candidates=window;minimum=maximum=window.size();
+            }
             case RestoredPokemonRules.BENCH -> {
                 window=List.copyOf(own.hand);candidates=restoredHandCandidates(actor);
                 maximum=own.bench.size()<benchLimit(actor)&&!candidates.isEmpty()?1:0;minimum=maximum;
@@ -9424,12 +9526,15 @@ public final class ServerMatch {
             }
             default -> throw new IllegalStateException("未知SV8.5训练家交互");
         }
-        if(candidates.isEmpty()&&minimum==0&&!prizeExchange&&!topPrize) {
+        boolean inspectableSearch=!window.isEmpty()&&(hurl||Set.of("split_basic_energy_search","resolve_energy_deck_swap","top_distinct_category_search").contains(effect.type()));
+        if(candidates.isEmpty()&&minimum==0&&!prizeExchange&&!topPrize&&!inspectableSearch) {
             if(effect.type().equals("resolve_energy_deck_swap")){shuffle(own.deck,"energy-swap-not-found:"+actor);pendingEnergyDeckSwap=null;}
             if(Set.of("split_basic_energy_search","top_distinct_category_search").contains(effect.type()))shuffle(own.deck,"sv85-empty-search:"+actor);
             pendingResolution.continuation().completeCardSelection(selection.step());return true;
         }
         var refs=candidates.stream().map(card->new EffectSelectionTransaction.Candidate(card.instanceId(),
+            hurl?new EffectTargetResolution.ZoneTarget(other(actor).id,EffectTargetResolution.Zone.HAND):
+            orderSelf?new EffectTargetResolution.PokemonTarget(actor,((ServerEffectExecutionContext)context).source):
             benchEnergy?new EffectTargetResolution.PokemonTarget(actor,battlefield.printedBenchView(actor).stream()
                 .filter(p->battlefield.topCard(actor,p.pokemonId()).equals(card)).findFirst().orElseThrow().pokemonId()):new EffectTargetResolution.ZoneTarget(actor,keepHand||effect.target()==EffectTarget.HAND?EffectTargetResolution.Zone.HAND
                 :prizeExchange?EffectTargetResolution.Zone.PRIZES:bargain?EffectTargetResolution.Zone.DISCARD:EffectTargetResolution.Zone.DECK))).toList();
@@ -9495,6 +9600,11 @@ public final class ServerMatch {
         var chosen=pending.transaction().validate(actor,pending.transaction().transactionId(),step,selectedIds).stream()
             .map(choice->pending.candidates().stream().filter(card->card.instanceId().equals(choice.id())).findFirst().orElseThrow()).toList();
         var own=state(actor);
+        if(pending.effect().type().equals("lost_zone_hand_pokemon_per_psychic_energy"))
+            require(other(actor).hand.equals(pending.window()),"对手手牌已改变");
+        if(pending.effect().type().equals("return_self_to_bottom_ordered"))
+            require(battlefield.cardsLeavingPlay(actor,((ServerEffectExecutionContext)pending.context()).source).equals(pending.window())
+                &&chosen.size()==pending.window().size(),"返回牌库底的卡已改变");
         if(pending.effect().type().equals(RestoredPokemonRules.BENCH))
             require(own.hand.equals(pending.window())&&own.bench.size()<benchLimit(actor)&&chosen.size()==1&&restoredHandCandidates(actor).contains(chosen.getFirst()),"待上场的复原宝可梦或备战空位已改变");
         if(pending.effect().type().equals(dev.hua.ptcglive.engine.effect.DistinctBenchEnergy.TYPE))
@@ -9542,6 +9652,18 @@ public final class ServerMatch {
         pending.transaction().commit(actor,pending.transaction().transactionId(),step,selectedIds,ignored->{ });
         effectSelections.remove(actor);pendingZoneSelected.clear();
         switch(pending.effect().type()) {
+            case "lost_zone_hand_pokemon_per_psychic_energy" -> {
+                var opponent=other(actor);
+                opponent.hand.removeAll(chosen);
+                for(var card:chosen)state(card.ownerId()).lostZone.add(card);
+                recordReplay(actor,"将对方手牌中的 "+chosen.size()+" 张宝可梦放入放逐区");
+                pendingResolution.continuation().completeCardSelection(step);pendingCustomCards=null;
+            }
+            case "return_self_to_bottom_ordered" -> {
+                UUID source=((ServerEffectExecutionContext)pending.context()).source;
+                movePokemonOutOfPlay(actor,actor,source,LeavePlayDestination.DECK_BOTTOM,true,false,null,false,chosen);
+                pendingResolution.continuation().completeCardSelection(step);pendingCustomCards=null;
+            }
             case RestoredPokemonRules.BENCH -> {
                 var card=chosen.getFirst();battlefield.placeOnBench(actor,card);own.hand.remove(card);own.bench.add(card);
                 capturePokemonChangeEvent(EffectTrigger.ON_ENTER_PLAY,actor,card.instanceId(),PokemonChangeTriggerPolicy.Source.HAND);
@@ -10902,7 +11024,7 @@ public final class ServerMatch {
                     if(candidates.isEmpty()) {
                         pending.continuation().completeInteraction(interaction.step(),interaction.kind());continue;
                     }
-                    UUID chooser=dev.hua.ptcglive.engine.effect.PokemonEffectSelection.chooserIsTargetOwner(interaction.definition())
+                    UUID chooser=dev.hua.ptcglive.engine.effect.PokemonEffectSelection.opponentChooses(interaction.definition())
                         ? other(pending.actor()).id : pending.actor();
                     pendingPokemon=new PendingPokemon(chooser,interaction.step(),interaction.definition(),candidates);return;
                 }
@@ -10927,7 +11049,7 @@ public final class ServerMatch {
                 var selectionContext = pending.continuation().pendingCardSelectionContext();
                 if(dev.hua.ptcglive.engine.effect.Sv85TrainerEffects.handles(selection.definition())
                     ||selection.definition().type().equals(BlainesQuiz.SELECT)||selection.definition().type().equals(CedricQuiz.SELECT)
-                    ||selection.definition().type().equals(RestoredPokemonRules.BENCH)
+                    ||selection.definition().type().equals(RestoredPokemonRules.BENCH)||selection.definition().type().equals("return_self_to_bottom_ordered")||selection.definition().type().equals("lost_zone_hand_pokemon_per_psychic_energy")
                     ||selection.definition().type().equals(dev.hua.ptcglive.engine.effect.DistinctBenchEnergy.TYPE)
                     ||selection.definition().type().equals(dev.hua.ptcglive.engine.effect.TopPrizeSwap.INSPECT)
                     ||selection.definition().type().equals(dev.hua.ptcglive.engine.effect.PrizeSourceExchange.TYPE)
@@ -11134,7 +11256,8 @@ public final class ServerMatch {
                     pending.continuation().completeCardSelection(selection.step());continue;
                 }
                 openPendingZone(selection, selectionContext);
-                if (!pendingZone.candidates().isEmpty() || !pendingZone.inspectedCards().isEmpty()) return;
+                if (!pendingZone.candidates().isEmpty() || !pendingZone.inspectedCards().isEmpty()
+                    || Set.of("search_deck","search_discard_pile").contains(pendingZone.contract().type())&&!pendingZone.displayCards().isEmpty()) return;
                 commitPendingZone(List.of());
             }
             if (!pending.continuation().complete()) return;
@@ -11341,6 +11464,9 @@ public final class ServerMatch {
             case "remove_attack_effects" -> (dev.hua.ptcglive.engine.effect.RemoveAttackEffects.both(effect)?"双方":"己方")+"玩家和场上宝可梦的招式效果全部消除";
             case "turn_choose_next_coin" -> "本回合下次招式、特性或训练家投币时选择第一个结果";
             case "turn_gx_permission" -> "本回合符合条件的宝可梦可以再次使用GX招式";
+            case "burn_attached_energy" -> "本回合将已附着的能量转为火能量";
+            case "lost_zone_hand_pokemon_per_psychic_energy" -> "按自身超能量数放逐对手手牌中的宝可梦";
+            case "return_self_to_bottom_ordered" -> "选择自身及附着卡的牌库底顺序（先选的在最下方）";
             case "turn_ability_suppression" -> dev.hua.ptcglive.engine.effect.TurnAbilitySuppression.acrossZones(effect)
                 ?"直到对手下个回合结束，双方场上、手牌与弃牌区的宝可梦失去特性":"直到本回合结束，对手战斗位的宝可梦失去特性";
             case "turn_attack_bonus" -> "本回合符合条件的宝可梦对对方战斗位造成额外招式伤害";
@@ -12175,6 +12301,7 @@ public final class ServerMatch {
             +playerTurnAttackBonus(player,battlefield.pokemonView(player,attacker.pokemonId()))
             +battlefield.attackDamageBonus(player,attacker.pokemonId(),attackCheckpoint.costAttack.id());
         else damage+=opponentBenchAttackBonus(player,opponent,pokemonId);
+        if(active&&damage>0)damage+=playerTurnAttackBonus(player,battlefield.pokemonView(player,attacker.pokemonId()),false,true);
         boolean nativeBypass=attackCheckpoint.bodyAttack.ignoresActiveDefenderDamageEffects()
             ||pokemonHasPassiveRule(player,attacker.pokemonId(),"ignore_defender_damage_effects");
         boolean bypass=nativeBypass||active&&playerTurnAttackBypass(player,attacker.pokemonId());
@@ -12429,6 +12556,7 @@ public final class ServerMatch {
             long batch = ++triggerEventBatch;
             for (int i = 0; i < energies.size(); i++) {
                 battlefield.attachEnergyByEffect(targetOwner, targetPokemonId, energies.get(i));
+                applyCrystalType(targetOwner,targetPokemonId,energies.get(i),sourceOwner,source);
                 captureTriggeredAbilities(events.get(i), batch);
                 captureTriggeredAbilities(persistentEnergyCandidates(targetOwner,targetPokemonId,energies.get(i),source,EnergyTriggerPolicy.Cause.EFFECT,persistentListeners(),sourceOwner),batch);
             }
@@ -12494,6 +12622,7 @@ public final class ServerMatch {
                 for (CardInstance energy : entry.getValue()) {
                     var events = matchingEnergyAbilities(host.target().owner(), host.target().pokemonId(), energy, source, EnergyTriggerPolicy.Cause.EFFECT,sourceOwner);
                     battlefield.attachEnergyByEffect(host.target().owner(), host.target().pokemonId(), energy);
+                    applyCrystalType(host.target().owner(),host.target().pokemonId(),energy,sourceOwner,source);
                     captureTriggeredAbilities(events, batch);
                     captureTriggeredAbilities(persistentEnergyCandidates(host.target().owner(), host.target().pokemonId(), energy,
                         source, EnergyTriggerPolicy.Cause.EFFECT, persistentListeners(),sourceOwner), batch);
@@ -12715,7 +12844,7 @@ public final class ServerMatch {
     private boolean canPlaceDeckPokemonOnBench(CardInstance card) {
         return definition(card).category()==dev.hua.ptcglive.rules.CardCategory.POKEMON
             &&definition(card).effectSupport()==EffectSupport.SUPPORTED
-            &&combat.pokemon(card.definitionId()).filter(p->p.placementRule().permitsBenchPlacement()).isPresent();
+            &&combat.pokemon(card.definitionId()).filter(p->!p.printedRules().legendHalf()&&p.placementRule().permitsBenchPlacement()).isPresent();
     }
     private void putPokemonFromOwnDeckToBenchByEffect(UUID player, CardSelectionPolicy policy,
                                                        List<UUID> cardInstanceIds,Set<String> pokemonNames,boolean anyStage,String replayOperation) {
@@ -12773,7 +12902,7 @@ public final class ServerMatch {
     public void applySpecialConditionByEffect(UUID player, UUID affectedPlayer, SpecialCondition condition) {
         applySpecialConditionByEffect(player, affectedPlayer, condition, BattlefieldState.defaultCheckupCounters(condition));
     }
-    /** {@code checkupCounters}: damage counters a Poisoned / Burned puts during Pokémon Checkup (“instead of 1”). */
+    /** Poison and Burn use the counter count at Checkup, Confusion on a failed attack check. */
     public void applySpecialConditionByEffect(UUID player, UUID affectedPlayer, SpecialCondition condition, int checkupCounters) {
         requireTurn(player); requireCombatConfigured(); state(affectedPlayer);
         Objects.requireNonNull(condition,"异常状态");
@@ -12785,8 +12914,9 @@ public final class ServerMatch {
         }
         require(battlefield.applySpecialCondition(affectedPlayer, condition, checkupCounters), "目标已处于该异常状态");
         if(condition==SpecialCondition.ASLEEP)twoCoinSleepEntries.remove(affectedPlayer);
+        String timing=condition==SpecialCondition.CONFUSED?"混乱判定失败时":"宝可梦检查时";
         recordReplay(player, "已审核效果附加异常状态" + (checkupCounters != BattlefieldState.defaultCheckupCounters(condition)
-            ? "（宝可梦检查时放 " + checkupCounters + " 个伤害指示物）" : ""));
+            ? "（"+timing+"放 " + checkupCounters + " 个伤害指示物）" : ""));
     }
     /** Special Conditions can exist only on an Active Pokémon, so a self-only passive is resolved from that public instance. */
     private boolean passivelyPreventsSpecialConditions(UUID affectedPlayer,SpecialCondition condition) {
@@ -13072,6 +13202,15 @@ public final class ServerMatch {
     private void movePokemonOutOfPlay(UUID player,UUID affectedPlayer,UUID suppliedPokemonId,
                                      LeavePlayDestination destination,boolean cardEffect,boolean discardAttached,Set<UUID> deferredShuffles,
                                      boolean dollToBottom) {
+        movePokemonOutOfPlay(player,affectedPlayer,suppliedPokemonId,destination,cardEffect,discardAttached,deferredShuffles,dollToBottom,List.of());
+    }
+    private void movePokemonOutOfPlay(UUID player,UUID affectedPlayer,UUID suppliedPokemonId,
+                                     LeavePlayDestination destination,boolean cardEffect,boolean discardAttached,Set<UUID> deferredShuffles,
+                                     boolean dollToBottom,List<CardInstance> ordered) {
+        if(destination==LeavePlayDestination.DECK_BOTTOM) {
+            var cards=battlefield.cardsLeavingPlay(affectedPlayer,suppliedPokemonId);
+            require(cards.size()==ordered.size()&&new HashSet<>(cards).equals(new HashSet<>(ordered)),"必须指定所有回收卡的顺序");
+        }
         requireTurn(player); requireCombatConfigured(); state(affectedPlayer);
         UUID pokemonId=battlefield.printedPokemonView(affectedPlayer,suppliedPokemonId).pokemonId();
         Objects.requireNonNull(destination, "宝可梦离场目的地");
@@ -13107,6 +13246,9 @@ public final class ServerMatch {
                     moveCardsToOwnerDiscard(movedCards.stream().filter(card->!card.instanceId().equals(returnedDoll.instanceId())).toList(),discardReturns);
                     state(returnedDoll.ownerId()).deck.add(0,returnedDoll);
                 }
+            }
+            case DECK_BOTTOM -> {
+                for(var card:ordered.reversed())if(!redirectFlareGearDeparture(card))state(card.ownerId()).deck.add(0,card);
             }
             case HAND -> { moveCardsToOwnerHand(handCards); moveCardsToOwnerDiscard(attachedDiscard,discardReturns); }
             case DECK_SHUFFLED -> {
@@ -13525,6 +13667,7 @@ public final class ServerMatch {
         Runnable commit=()->resolveEffectProgram(() -> {
             var candidates = matchingEnergyAbilities(player, pokemonId, energy, EffectSourceZone.HAND, EnergyTriggerPolicy.Cause.MANUAL,player);
             battlefield.attachEnergy(player, pokemonId, energy);
+            applyCrystalType(player,pokemonId,energy,player,EffectSourceZone.HAND);
             p.hand.remove(energy); p.energyAttachments++;
             settleEnergyConditionImmunity();
             captureTriggeredAbilities(candidates, ++triggerEventBatch);
@@ -13585,7 +13728,7 @@ public final class ServerMatch {
             recordReplay(owner,"旧版超级进化／原始回归规则：本次结算和触发效果完成后结束回合");
         }
     }
-    private boolean canDevolvePokemon(UUID owner,UUID pokemon) {return battlefield.printedPokemonView(owner,pokemon).evolutionCardIds().size()>1;}
+    private boolean canDevolvePokemon(UUID owner,UUID pokemon) {return battlefield.evolvedInPlay(owner,pokemon);}
     /** Server-only hook for an audited effect that returns the highest Evolution card to its owner's hand. */
     public void devolvePokemonToHandByEffect(UUID player, UUID affectedPlayer, UUID pokemonId) {
         devolvePokemonByEffect(player,affectedPlayer,pokemonId,false);
@@ -14459,7 +14602,7 @@ public final class ServerMatch {
         var attackTypes=attackDamageTypes(player,attackerView.pokemonId(),attack);
         boolean weakness = false, resistance = false;
         EnergyType weaknessType=defenderViews.isEmpty()||!attack.damageTarget().appliesWeaknessAndResistance()
-            ?null:currentWeaknessType(defenderId,defenderViews.getFirst().pokemonId());
+            ?null:matchingWeakness(defenderId,defenderViews.getFirst().pokemonId(),attackTypes);
         if (!preventsDamage && !attack.ignoresWeaknessAndResistance() && !attack.ignoresWeakness() && defender != null && attack.damageTarget().appliesWeaknessAndResistance() && !removesWeakness(defenderId,defenderViews.getFirst().pokemonId()) && weaknessType!=null && attackTypes.contains(weaknessType)) {
             damage = dev.hua.ptcglive.engine.field.DamageArithmetic.weakness(damage,currentWeaknessMultiplier(defenderId,defenderViews.getFirst().pokemonId(),currentWeaknessBaseMultiplier(defenderId,defenderViews.getFirst().pokemonId())));
             weakness = true;
@@ -14512,10 +14655,13 @@ public final class ServerMatch {
                 &&(attack.applyWeaknessResistanceToBench()||toolAppliesBenchWeakness(targetOwner,target.pokemonId())||battlefield.hasActive(targetOwner)
                     &&battlefield.activeView(targetOwner).pokemonId().equals(target.pokemonId()))) {
                 var victim=battlefield.pokemonProfile(targetOwner,target.pokemonId());
-                EnergyType targetWeakness=currentWeaknessType(targetOwner,target.pokemonId());
+                EnergyType targetWeakness=matchingWeakness(targetOwner,target.pokemonId(),attackTypes);
                 if(!attack.ignoresWeakness()&&!removesWeakness(targetOwner,target.pokemonId())&&targetWeakness!=null&&attackTypes.contains(targetWeakness)){targetBaseDamage*=currentWeaknessMultiplier(targetOwner,target.pokemonId(),currentWeaknessBaseMultiplier(targetOwner,target.pokemonId()));weakness=true;}
                 if(!attack.ignoresResistance()&&!ignoreResistanceTargets.contains(target.pokemonId())&&!stadiumHasPassiveRule("no_resistance")&&victim.resistanceType()!=null&&attackTypes.contains(victim.resistanceType())){targetBaseDamage-=victim.resistanceAmount();resistance=true;}
             }
+            if(targetBaseDamage>0&&!targetOwner.equals(player)&&battlefield.hasActive(targetOwner)
+                &&battlefield.activeView(targetOwner).pokemonId().equals(target.pokemonId()))
+                targetBaseDamage+=playerTurnAttackBonus(player,attackerView,false,true);
             int targetDamage = targetBaseDamage <= 0 || targetProtected || targetPassivelyImmune || targetStadiumImmune || benchedPreventsAttackDamage(targetOwner, target.pokemonId())
                 ? 0 : Math.max(0, targetBaseDamage - reduction - passiveReduction + persistentChange + takenIncrease + temporaryChange);
             if(!bypassesDefenderDamageEffects&&passiveAttackGuard(targetOwner,target.pokemonId(),attackOrigin).prevents(targetDamage))targetDamage=0;
@@ -14570,7 +14716,7 @@ public final class ServerMatch {
         // The server materializes copied/borrowed bodies with the actual attacker's type.
         var types=attackDamageTypes(owner,pokemon,attack);
         if (active && !types.isEmpty() && !attack.ignoresWeaknessAndResistance()) {
-            EnergyType weaknessType=currentWeaknessType(owner,pokemon);
+            EnergyType weaknessType=matchingWeakness(owner,pokemon,types);
             if (!attack.ignoresWeakness() && !removesWeakness(owner,pokemon)
                 && weaknessType!=null && types.contains(weaknessType))
                 damage *= currentWeaknessMultiplier(owner,pokemon,currentWeaknessBaseMultiplier(owner,pokemon));
@@ -14855,13 +15001,14 @@ public final class ServerMatch {
         long actualAttackerEntry=attackCheckpoint.attackerEntrySequence;
         boolean attackerWasV=attackCheckpoint.damageSource!=null&&attackCheckpoint.damageSource.facts().card()
             .pokemonFamilies().contains(dev.hua.ptcglive.rules.PokemonFamily.V);
+        boolean lostCrisis=attackCheckpoint.bodyAttack!=null && attackCheckpoint.bodyAttack.id().equals("darkrai-cresselia-lost-crisis");
         var koProtection=attackCheckpoint.koProtection;
         historyKoSources.keySet().retainAll(knocked);
         attackCheckpoint=null;
         if(lastAttack!=null)lastAttack=new AttackResolution(lastAttack.attacker(),lastAttack.defender(),lastAttack.attackId(),
             lastAttack.baseDamage(),lastAttack.finalDamage(),lastAttack.selfDamage(),lastAttack.weaknessApplied(),lastAttack.resistanceApplied(),!knocked.isEmpty());
         recordReplay(currentPlayer,"完成攻击与受伤触发，统一检查击倒");
-        if(!knocked.isEmpty())resolveKnockouts(knocked,false,true,attackDamageKnockouts,actualAttacker,actualAttackerEntry,extraPrizes,fullHpAttackDamage,activeAttackDamage,koProtection,attackerWasV);
+        if(!knocked.isEmpty())resolveKnockouts(knocked,false,true,attackDamageKnockouts,actualAttacker,actualAttackerEntry,extraPrizes,fullHpAttackDamage,activeAttackDamage,koProtection,attackerWasV,lostCrisis);
         else {removeAttackKoProtection(koProtection);settleEmptyActives();}
     }
     private void reattachBoomerangEnergy() {
@@ -15771,6 +15918,7 @@ public final class ServerMatch {
         require(phase != MatchPhase.POKEMON_CHECKUP, "不能重复进入回合间检查");
         require(triggeredAbilities.isEmpty() && triggerOrderPrompt == null, "请先完成原卡触发效果");
         phase = MatchPhase.POKEMON_CHECKUP;
+        crystalTypes.clear();
         var candidates = new ArrayList<QueuedAbility>();
         try {
             for (UUID owner : players.keySet()) {
@@ -15868,9 +16016,9 @@ public final class ServerMatch {
     }
     private void resolveKnockouts(List<Knockout> knockedPokemon, boolean checkup, boolean continueCurrentTurn, Set<Knockout> attackDamage,EffectTargetResolution.PokemonTarget attacker,long attackerEntrySequence,Map<Knockout,Integer> extraPrizes,Set<Knockout> fullHpAttackDamage,Set<Knockout> activeAttackDamage,PendingAttackKoProtection koProtection) {
         resolveKnockouts(knockedPokemon,checkup,continueCurrentTurn,attackDamage,attacker,attackerEntrySequence,
-            extraPrizes,fullHpAttackDamage,activeAttackDamage,koProtection,false);
+            extraPrizes,fullHpAttackDamage,activeAttackDamage,koProtection,false,false);
     }
-    private void resolveKnockouts(List<Knockout> knockedPokemon, boolean checkup, boolean continueCurrentTurn, Set<Knockout> attackDamage,EffectTargetResolution.PokemonTarget attacker,long attackerEntrySequence,Map<Knockout,Integer> extraPrizes,Set<Knockout> fullHpAttackDamage,Set<Knockout> activeAttackDamage,PendingAttackKoProtection koProtection,boolean attackerWasV) {
+    private void resolveKnockouts(List<Knockout> knockedPokemon, boolean checkup, boolean continueCurrentTurn, Set<Knockout> attackDamage,EffectTargetResolution.PokemonTarget attacker,long attackerEntrySequence,Map<Knockout,Integer> extraPrizes,Set<Knockout> fullHpAttackDamage,Set<Knockout> activeAttackDamage,PendingAttackKoProtection koProtection,boolean attackerWasV,boolean lostCrisis) {
         require(knockoutCheckpoint==null,"击倒结算不可递归开始");
         knockoutCheckpoint=new KnockoutCheckpoint(checkup,continueCurrentTurn,++triggerEventBatch,attackDamage,attacker,attackerEntrySequence,attackerWasV);
         if(!checkup&&attacker!=null)rememberHistoryKnockouts(knockedPokemon,historySource(new EffectOrigin(EffectOrigin.Kind.ATTACK,attacker.owner(),attacker.pokemonId())));
@@ -15878,6 +16026,11 @@ public final class ServerMatch {
         knockoutCheckpoint.fullHpAttackDamage=Set.copyOf(fullHpAttackDamage);
         knockoutCheckpoint.activeAttackDamage=Set.copyOf(activeAttackDamage);
         knockoutCheckpoint.koProtection=koProtection;
+        if(lostCrisis)for(var ko:attackDamage)if(!ko.owner().equals(attacker.owner())
+            && !preventsImpact(ko.owner(),ko.pokemonId(),new EffectOrigin(EffectOrigin.Kind.ATTACK,attacker.owner(),attacker.pokemonId()),EffectProtection.Impact.OTHER_EFFECTS)) {
+            knockoutCheckpoint.lostCity.add(ko);
+            knockoutCheckpoint.lostAttachments.add(ko);
+        }
         captureKnockoutReactions(knockedPokemon);
         drainTriggeredAbilities();
     }
@@ -15897,6 +16050,14 @@ public final class ServerMatch {
             if(stadium!=null&&combat.trainer(stadium.definitionId()).map(profile->programHasRule(profile.ongoingProgram(),"knockout_pokemon_to_lost_zone")).orElse(false)
                 &&!preventsImpact(subjectOwner,subject,new EffectOrigin(EffectOrigin.Kind.TRAINER,stadiumController,stadium.instanceId()),EffectProtection.Impact.OTHER_EFFECTS))
                 knockoutCheckpoint.lostCity.add(knockout);
+            UUID foe=other(subjectOwner).id;
+            if(battlefield.hasActive(foe)) {
+                UUID host=battlefield.printedActiveView(foe).pokemonId();
+                if(activeAbilities(foe,host).stream().anyMatch(a->a.kind()==AbilityDefinition.Kind.PASSIVE
+                    &&a.effectSupport()==EffectSupport.SUPPORTED&&programHasRule(a.effectProgram(),"knockout_pokemon_to_lost_zone"))
+                    &&!preventsImpact(subjectOwner,subject,new EffectOrigin(EffectOrigin.Kind.ABILITY,foe,host),EffectProtection.Impact.OTHER_EFFECTS))
+                    knockoutCheckpoint.lostCity.add(knockout);
+            }
             boolean attackDamage=knockoutCheckpoint.attackDamage.contains(knockout);
             if(attackDamage&&knockoutCheckpoint.attacker!=null&&!knockoutCheckpoint.attacker.owner().equals(subjectOwner)
                 &&!toolEffectsDisabled(subjectOwner,subject)&&battlefield.printedPokemonView(subjectOwner,subject).attachedTools().stream()
@@ -15953,6 +16114,15 @@ public final class ServerMatch {
         battlefield.previousEvolutionCards(owner,host).stream().map(CardInstance::instanceId).forEach(ids::add);
         return ids;
     }
+    private Set<UUID> knockoutLostIds(KnockoutCheckpoint checkpoint,Knockout ko) {
+        var ids=pokemonStackIds(ko.owner(),ko.pokemonId());
+        if(checkpoint.lostAttachments.contains(ko)) {
+            var view=battlefield.printedPokemonView(ko.owner(),ko.pokemonId());
+            battlefield.attachedEnergy(ko.owner(),ko.pokemonId()).forEach(c->ids.add(c.instanceId()));
+            view.attachedTools().forEach(c->ids.add(c.instanceId()));
+        }
+        return ids;
+    }
     private Set<UUID> knockoutHandIds(KnockoutCheckpoint checkpoint,Knockout knockout) {
         UUID owner=knockout.owner(),host=knockout.pokemonId();var ids=new LinkedHashSet<UUID>();
         var top=checkpoint.topCardsToHand.get(knockout);
@@ -15967,7 +16137,7 @@ public final class ServerMatch {
         var checkpoint=knockoutCheckpoint;
         // Resolve competing replacements before any simultaneous KO moves cards or grants Prizes.
         for(var knockout:checkpoint.confirmed)if(!checkpoint.removed.contains(knockout)&&checkpoint.lostCity.contains(knockout)&&!checkpoint.disposalDecided.contains(knockout)) {
-            var hand=knockoutHandIds(checkpoint,knockout);var pokemon=pokemonStackIds(knockout.owner(),knockout.pokemonId());
+            var hand=knockoutHandIds(checkpoint,knockout);var pokemon=knockoutLostIds(checkpoint,knockout);
             if(pokemon.stream().anyMatch(hand::contains)) {
                 pendingKnockoutDisposal=new KnockoutDisposalChoice(UUID.randomUUID(),knockout,definition(battlefield.topCard(knockout.owner(),knockout.pokemonId())).nameZh());
                 return;
@@ -16010,7 +16180,7 @@ public final class ServerMatch {
             UUID owner = knockout.owner();
             // KO is already confirmed; incidental healing during another KO reaction cannot revoke it.
             var handIds=knockoutHandIds(checkpoint,knockout);
-            var lostIds=checkpoint.lostCity.contains(knockout)?pokemonStackIds(owner,knockout.pokemonId()):new LinkedHashSet<UUID>();
+            var lostIds=checkpoint.lostCity.contains(knockout)?knockoutLostIds(checkpoint,knockout):new LinkedHashSet<UUID>();
             if(checkpoint.lostCityFirst.contains(knockout))handIds.removeAll(lostIds);else lostIds.removeAll(handIds);
             battlefield.knockOutPokemonByEffect(owner,knockout.pokemonId());
             var removedCards=battlefield.takeKnockedOut(owner,knockout.pokemonId()).discardedCards();
@@ -16593,8 +16763,14 @@ public final class ServerMatch {
     }
     private int playerTurnAttackBonus(UUID actor,BattlefieldState.PokemonView attacker) {return playerTurnAttackBonus(actor,attacker,false);}
     private int playerTurnAttackBonus(UUID actor,BattlefieldState.PokemonView attacker,boolean ownTarget) {
+        return playerTurnAttackBonus(actor,attacker,ownTarget,false);
+    }
+    private int playerTurnAttackBonus(UUID actor,BattlefieldState.PokemonView attacker,boolean ownTarget,boolean afterWeaknessResistance) {
         var opponent=other(actor);int taken=Math.max(0,opponent.initialPrizeCards-opponent.prizes.size());
         return state(actor).attackBonuses.stream().filter(b->b.turn()==turnNumber&&(!ownTarget||b.rule().includeOwnActive())&&b.rule().recipients().matches(fieldCardDefinition(attacker.topCardId()))
+                &&b.rule().afterWeaknessResistance()==afterWeaknessResistance
+                &&(b.rule().nameContains()==null||battlefield.pokemonProfile(actor,attacker.pokemonId()).pokemonName()!=null
+                    &&battlefield.pokemonProfile(actor,attacker.pokemonId()).pokemonName().contains(b.rule().nameContains()))
                 &&(b.source()==null||b.source().equals(attacker.pokemonId())&&sameFieldEntry(actor,b.source(),b.sourceEntry()))
                 &&b.rule().recipientTypes().matches(currentFieldDefinition(actor,attacker.pokemonId()),battlefield.pokemonProfile(actor,attacker.pokemonId()))
                 &&(ownTarget||matchesOpposingActive(actor,b.rule().defenders())))

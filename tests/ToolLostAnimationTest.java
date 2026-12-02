@@ -1,12 +1,24 @@
 package dev.hua.ptcglive.client;
 
 import dev.hua.ptcglive.client.PtcgLiveTableLayout.Rect;
+import dev.hua.ptcglive.view.MatchPresentation.Cue;
+import dev.hua.ptcglive.view.MatchPresentation.Kind;
 
 public final class ToolLostAnimationTest {
     public static void main(String[] args){
         var source=new Rect(500,300,90,126);var destination=new Rect(30,600,65,91);
+        double[] vx=new double[4],vy=new double[4];
+        int[] verticesInRibbon={0};
+        ToolLostAnimation.smokeRibbon((x,y,color)->{
+            int index=verticesInRibbon[0]++%4;vx[index]=x;vy[index]=y;
+            if(index==3){
+                double area=0;
+                for(int j=0;j<4;j++)area+=vx[j]*vy[(j+1)%4]-vx[(j+1)%4]*vy[j];
+                if(area>=0)throw new AssertionError("smoke ribbon culled by GUI winding");
+            }
+        },0,0,48,.6,1,0xFFEA46DF);
         for(int fps:new int[]{30,60,120})for(var quality:BattleAnimationEngine.Quality.values()){
-            for(double ms=-20;ms<=1200;ms+=1000.0/fps){
+            for(double ms=-20;ms<=ToolLostAnimation.END_MS+100;ms+=1000.0/fps){
                 int[] vertices={0};
                 ToolLostAnimation.mesh((x,y,color)->{
                     if(!Double.isFinite(x)||!Double.isFinite(y)||Math.abs(x)>2000||Math.abs(y)>2000)throw new AssertionError("invalid portal geometry");
@@ -25,6 +37,20 @@ public final class ToolLostAnimationTest {
         var first=ToolLostAnimation.pose(source,destination,500);
         ToolLostAnimation.pose(source,destination,1000);
         if(!first.equals(ToolLostAnimation.pose(source,destination,500)))throw new AssertionError("seeking changes flight");
-        System.out.println("ToolLostAnimationTest passed: 30/60/120 FPS sampling, finite bounded mesh, OFF/expiry, exact landing, deterministic seeking");
+        var lost = new Cue(Kind.TOOL,null,null,-1,"工具放逐·00000000-0000-0000-0000-000000000002","tool");
+        if(BattleAnimationTiming.duration(lost)!=Math.round(ToolLostAnimation.END_MS*1e6))
+            throw new AssertionError("tool input gate does not cover the complete vortex");
+        if(whiteArcOpacity(destination,833)<whiteArcOpacity(destination,733)+100)
+            throw new AssertionError("missing white ribbon flare after card landing");
+        if(whiteArcOpacity(destination,1233)>=whiteArcOpacity(destination,833)/3)
+            throw new AssertionError("white flare outlasted the smoke");
+        System.out.println("ToolLostAnimationTest passed: 30/60/120 FPS, bounded mesh, expiry, landing, deterministic seeking, second white flare and full Tool input gate");
+    }
+    private static int whiteArcOpacity(Rect pile,double ms){
+        int[] brightest={0};
+        ToolLostAnimation.mesh((x,y,rgba)->{
+            if((rgba&0xFFFFFF)==0xFAF5FF)brightest[0]=Math.max(brightest[0],rgba>>>24);
+        },pile,ms,BattleAnimationEngine.Quality.HIGH);
+        return brightest[0];
     }
 }

@@ -58,6 +58,7 @@ public record ZoneSelectionEffect(EffectDefinition definition, EffectTargetResol
         if(!effect.type().equals("search_deck")||effect.target()!=EffectTarget.DECK||!effect.effects().isEmpty())return false;
         var args=new java.util.LinkedHashMap<>(effect.arguments());
         if(args.equals(java.util.Map.of("amount","1","minimum","0","top_count","3","card_kinds","POKEMON|ENERGY","reveal","true","remainder","KEEP_ORDER","bind","nav-taken")))return true;
+        if(args.equals(java.util.Map.of("amount","1","minimum","1","top_count","4","reveal","false","remainder","KEEP_ORDER")))return true;
         if(!Set.of("0","1","2").contains(args.getOrDefault("minimum","")))return false;
         args.put("minimum","2");
         return args.equals(java.util.Map.of("amount","2","minimum","2","bottom_count","4","reveal","false","remainder","KEEP_ORDER"));
@@ -288,6 +289,7 @@ public record ZoneSelectionEffect(EffectDefinition definition, EffectTargetResol
             ownWindow|="2".equals(size)&&effect.target()==EffectTarget.DECK&&printedArguments.equals(java.util.Map.of("amount","2","minimum","2","top_count","2"));
             boolean bottomToTop=effect.target()==EffectTarget.DECK&&printedArguments.equals(java.util.Map.of("amount","3","minimum","3","bottom_count","3"));
             boolean bottomOrder=effect.target()==EffectTarget.DECK&&printedArguments.equals(java.util.Map.of("amount","2","minimum","2","bottom_count","2","destination","DECK_BOTTOM"));
+            bottomOrder|=effect.target()==EffectTarget.DECK&&printedArguments.equals(java.util.Map.of("amount","3","minimum","3","top_count","3","destination","DECK_BOTTOM"));
             if(!opponentWindow&&!ownWindow&&!bottomToTop&&!bottomOrder)
                 throw new IllegalArgumentException("重排牌库顶只支持已审核的己方顶3或4张、对手顶3或5张");
             return new ZoneSelectionEffect(effect,EffectTargetResolution.Zone.DECK,selection,null);
@@ -457,7 +459,7 @@ public record ZoneSelectionEffect(EffectDefinition definition, EffectTargetResol
                     && !Set.of("BENCH","DECK_BOTTOM_SHUFFLED","DISCARD").contains(effect.arguments().get("destination"))&&!windowToTop(effect))
                 throw new IllegalArgumentException("top_count 仅用于查看牌库顶 1 至 60 张后选择加入手牌或放入备战区并洗牌");
             var spec = EffectCardSelectionSpec.from(effect);
-            if ((spec.minimum() != 0 || spec.maximum() > count)&&!fixedWindowHandChoice(effect)&&!wholeWindowToBottom(effect)&&!windowToTop(effect))
+            if ((spec.minimum() != 0 || spec.maximum() > count)&&!fixedWindowHandChoice(effect)&&!wholeWindowToBottom(effect)&&!windowToTop(effect)&&!retainedWindowSearch(effect))
                 if(!"DECK_BOTTOM".equals(effect.arguments().get("remainder"))&&!"LOST_ZONE".equals(effect.arguments().get("remainder"))
                     ||!((spec.minimum()==1&&spec.maximum()==1&&count==2)||topFiveThreeToLostZone(effect)))
                     throw new IllegalArgumentException("牌库顶查看选择必须允许选 0 张，且上限不能超过查看张数；顶2选1放底除外");

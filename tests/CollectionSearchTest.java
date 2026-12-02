@@ -8,9 +8,12 @@ public final class CollectionSearchTest {
     private static final Map<String,CardCatalog.Entry> CARDS=new HashMap<>();
     public static void main(String[] args) {
         CardCatalog.load().forEach(c->CARDS.put(c.id(),c));
-        check(CARDS.size()==14784&&CollectionSearch.allFacts().keySet().containsAll(CARDS.keySet()),"full catalogue after 13 explicit removals, not only playable cards");
+        check(CARDS.size()==14784+141+1169&&CollectionSearch.allFacts().keySet().containsAll(CARDS.keySet()),"full catalogue including restored booster printings, not only playable cards");
         var all=CollectionFilters.ALL;
         check(count(all)==CARDS.size(),"unrestricted collection");
+        check(matches("bw1_en_105",all.toggle("kind","BASIC_ENERGY").toggle("type","GRASS")),"restored basic energy retains its searchable type");
+        check(matches("zsv10-5_en_134",all.toggle("kind","POKEMON").toggle("type","DARKNESS").toggle("stage","STAGE_2")),"restored Scolipede printing is searchable");
+        check(!matches("zsv10-5_en_134",all.toggle("kind","TRAINER")),"restored Pokemon must not pass trainer filter");
         var grass=all.toggle("type","GRASS").toggle("kind","POKEMON");
         check(matches("bw1_en_001",grass)&&matches("bw1_en_003",grass),"known grass printings");
         check(matches("bw1_en_001",grass.toggle("stage","BASIC"))&&!matches("bw1_en_003",grass.toggle("stage","BASIC")),"basic versus stage two");
@@ -51,11 +54,11 @@ public final class CollectionSearchTest {
             var reversed=new ArrayList<>(items);Collections.reverse(reversed);
             var actual=new ArrayList<>(CARDS.values());actual.sort(CollectionSearch.comparator(all.withSort(sort).reverse()));
             check(actual.equals(reversed),"deterministic ascending/descending "+sort);
-            check(new HashSet<>(items).size()==14784,"sort does not merge distinct printings");
+            check(new HashSet<>(items).size()==CARDS.size(),"sort does not merge distinct printings");
         }
         long start=System.nanoTime();for(int i=0;i<10;i++)count(grass);
         long millis=(System.nanoTime()-start)/1_000_000;
-        System.out.println("CollectionSearchTest passed: 14784 printings, facets, OR/AND, dual types, evolution, exact rarities, pool exceptions, ownership, malformed requests, stable ordering; 10 full scans "+millis+" ms");
+        System.out.println("CollectionSearchTest passed: "+CARDS.size()+" printings, facets, OR/AND, dual types, evolution, exact rarities, pool exceptions, ownership, malformed requests, stable ordering; 10 full scans "+millis+" ms");
     }
     static int count(CollectionFilters f){return (int)CARDS.values().stream().filter(c->CollectionSearch.matches(c,0,0,f,List.of())).count();}
     static boolean matches(String id,CollectionFilters f){return CollectionSearch.matches(CARDS.get(id),0,0,f,List.of());}

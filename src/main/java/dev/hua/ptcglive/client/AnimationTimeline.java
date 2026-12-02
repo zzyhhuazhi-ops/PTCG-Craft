@@ -78,6 +78,11 @@ final class AnimationTimeline {
         return cubic((lo+hi)/2,b.get(1),b.get(3));
     }
     List<Event> events(){return events;}
+    double firstPositiveMs(String track,double fallback){
+        var keys=tracks.get(track);
+        if(keys!=null)for(var key:keys)if(key.value()>0)return key.ms();
+        return fallback;
+    }
     boolean hasTrack(String name){return tracks.containsKey(name);}
     /** Cursor processes all crossed cues once, including low-FPS jumps. Skip emits none. */
     final class Cursor {

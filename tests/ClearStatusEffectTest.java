@@ -5,6 +5,8 @@ import dev.hua.ptcglive.engine.effect.EffectExecutionCapabilityCatalog;
 import dev.hua.ptcglive.engine.effect.EffectRegistry;
 import dev.hua.ptcglive.engine.effect.ResumableProgramRules;
 import dev.hua.ptcglive.engine.field.SpecialCondition;
+import dev.hua.ptcglive.engine.field.EnergyType;
+import dev.hua.ptcglive.view.MatchPresentation.Kind;
 import java.util.List;
 import java.util.UUID;
 
@@ -15,6 +17,8 @@ public final class ClearStatusEffectTest {
     public static void main(String[] args) {
         registryAndSchema();
         activeCureIsAtomic();
+        retreatRecoveryInJournal(true);
+        retreatRecoveryInJournal(false);
         selectedActiveCureUsesServerTarget();
         damageTriggeredCureUsesCurrentActive();
         System.out.println("ClearStatusEffectTest passed: data-driven condition cures are server-authoritative and Active-only");
@@ -49,7 +53,11 @@ public final class ClearStatusEffectTest {
         match.applySpecialConditionByEffect(A, A, SpecialCondition.BURNED);
         match.applySpecialConditionByEffect(A, A, SpecialCondition.ASLEEP);
         match.placeDamageCountersByEffect(A, A, active, 2);
+        match.enablePublicEvents();
         match.useAbility(A, active, ability.id());
+        var cleared=match.publicEvents().stream().map(e->e.cue()).filter(e->e.kind()==Kind.STATUS).toList();
+        if(!cleared.stream().map(e->e.text()).toList().equals(List.of("中毒·解除","灼伤·解除","睡眠·解除"))
+                ||cleared.stream().anyMatch(e->!active.equals(e.pokemon())))throw new AssertionError(cleared);
         if (!match.activePokemonView(A).conditions().isEmpty() || match.activePokemonView(A).damage() != 20)
             throw new AssertionError("ALL 解除状态误保留异常状态或误改伤害");
         if (match.replayTranscript().stream().noneMatch(entry -> entry.operation().equals("已审核效果移除异常状态")))
@@ -60,6 +68,23 @@ public final class ClearStatusEffectTest {
         var before = noStatus.privateView(A);
         ResumableAbilityTest.rejects(() -> noStatus.useAbility(A, source, ability.id()));
         if (!before.equals(noStatus.privateView(A))) throw new AssertionError("无可解除状态时错误消耗特性或改变隐藏区域");
+    }
+
+    private static void retreatRecoveryInJournal(boolean burned) {
+        var attack=AttackSelfDamageCalculationTest.attack("native",0,EnergyType.COLORLESS,"");
+        var game=CopyAttackTest.fixture(attack,List.of(attack),attack,EnergyType.COLORLESS,0);
+        var owner=CopyAttackTest.A;
+        var leaving=game.activePokemonView(owner).pokemonId();
+        var incoming=game.benchPokemonView(owner).getFirst().pokemonId();
+        if(burned)game.applySpecialConditionByEffect(owner,owner,SpecialCondition.BURNED);
+        game.placeDamageCountersByEffect(owner,owner,leaving,3);
+        game.enablePublicEvents();
+        game.retreat(owner,incoming,List.of());
+        var affected=game.benchPokemonView(owner).stream().filter(p->p.pokemonId().equals(leaving)).findFirst().orElseThrow();
+        var events=game.publicEvents().stream().map(e->e.cue()).filter(e->e.kind()==Kind.MOVE||e.kind()==Kind.STATUS).toList();
+        if(!game.activePokemonView(owner).pokemonId().equals(incoming)||affected.damage()!=30||!affected.conditions().isEmpty()
+                ||events.size()!=(burned?3:2)||events.get(0).kind()!=Kind.MOVE||events.get(1).kind()!=Kind.MOVE)throw new AssertionError(events);
+        if(burned&&(!events.get(2).text().equals("灼伤·解除")||!leaving.equals(events.get(2).pokemon())))throw new AssertionError(events);
     }
 
     private static void selectedActiveCureUsesServerTarget() {

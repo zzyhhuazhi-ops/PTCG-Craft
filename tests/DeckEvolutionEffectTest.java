@@ -58,7 +58,12 @@ public final class DeckEvolutionEffectTest {
         m.evolve(A,active,DynamicPassiveModifierTest.hand(m,A,"evolved").instanceId());
         int deck=deck(m,A);
         m.attack(A,a.id());
-        check(m.currentPlayer().equals(B)&&deck(m,A)==deck&&m.activePokemonView(A).topCardId().equals("evolved"),"没有能从这只宝可梦进化的卡时不应等待选牌，攻击照常结束");
+        var prompt=m.effectCardPrompt(A);
+        check(prompt!=null&&prompt.minimum()==0&&prompt.candidates().isEmpty()
+            &&new HashSet<>(prompt.visibleCards()).equals(new HashSet<>(m.privateView(A).deck())),"无符合条件的卡时仍展示己方全牌库，全部禁选");
+        BeforeDamageAttackTest.reject(()->m.submitEffectCards(A,prompt.resolutionId(),prompt.step(),List.of(prompt.visibleCards().getFirst().instanceId())));
+        m.submitEffectCards(A,prompt.resolutionId(),prompt.step(),List.of());
+        check(m.currentPlayer().equals(B)&&deck(m,A)==deck&&m.activePokemonView(A).topCardId().equals("evolved"),"确认未找到进化卡后须照常结束攻击");
     }
     /** Hand evolution fires the evolution event and the card-played event; deck evolution only the former. */
     static void onlyEvolutionEventFires(){

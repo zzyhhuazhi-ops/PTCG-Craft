@@ -15,6 +15,19 @@ public final class RetreatAnimationTest {
         check(!RetreatAnimation.pair(out,new Cue(Kind.MOVE,a,b,0,in.text(),"b")),"different seats cannot pair");
         var from=new PocketTableCamera.Pose(4,.025,4,1,1.4,0,0);
         var to=new PocketTableCamera.Pose(0,.025,1,1.3,1.8,0,0);
+        var bench=new PtcgLiveTableLayout.Rect(220,260,48,68);
+        var active=new PtcgLiveTableLayout.Rect(110,150,64,90);
+        for(boolean opponent:new boolean[]{false,true}){
+            var still=RetreatAnimation.flat(bench,active,true,opponent,50);
+            var peak=RetreatAnimation.flat(bench,active,true,opponent,210);
+            var hold=RetreatAnimation.flat(bench,active,true,opponent,300);
+            var landed=RetreatAnimation.flat(bench,active,true,opponent,700);
+            double offset=hold.y()-landed.y();
+            check(still.x()==244&&still.y()==294,"confirmed card waits at its Bench slot");
+            check(Math.abs(peak.y()-hold.y())<8&&peak.width()>landed.width()*1.2,"incoming face slows at enlarged crest");
+            check((opponent?offset:-offset)>active.height()*.5,"crest points past correct Active Spot");
+            check(Math.abs(RetreatAnimation.flat(bench,active,true,opponent,510).y()-landed.y())<2,"fast drop before final settle");
+        }
         for(boolean incoming:new boolean[]{false,true})for(boolean opponent:new boolean[]{false,true}){
             check(RetreatAnimation.pose(from,to,incoming,opponent,-50).equals(from),"queued card stays at original position");
             check(RetreatAnimation.pose(from,to,incoming,opponent,700).equals(to),"exact landing, no handoff jump");

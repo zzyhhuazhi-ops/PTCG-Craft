@@ -13,12 +13,13 @@ final class BattleCosmetics {
     static final Identifier DEFINITION=Identifier.of("ptcglive","cosmetics.json");
     private static final Art DEFAULT_BACK=new Art(Identifier.of("ptcglive","textures/gui/pack_opening/card_back.png"),850,1187);
     record Art(Identifier texture,int width,int height) implements CardArt { }
-    private record Skins(CardArt back,CardArt heads,CardArt tails,CardArt mat) { }
-    private static volatile Skins skins=new Skins(DEFAULT_BACK,null,null,null);
+    private record Skins(CardArt back,CardArt heads,CardArt tails,CardArt mat,CardArt opponentMat) { }
+    private static volatile Skins skins=new Skins(DEFAULT_BACK,null,null,null,null);
     private BattleCosmetics() { }
     static CardArt cardBack(){return skins.back();}
     static CardArt coin(boolean heads){var current=skins;return heads?current.heads():current.tails();}
     static CardArt playmat(){return skins.mat();}
+    static CardArt opponentPlaymat(){return skins.opponentMat();}
 
     static void reload(ResourceManager manager){
         JsonObject definition=new JsonObject();
@@ -32,7 +33,8 @@ final class BattleCosmetics {
         CardArt back=load(manager,definition,"card_back"),heads=load(manager,definition,"coin_heads"),tails=load(manager,definition,"coin_tails");
         // A partial coin skin must not make both outcomes look like the same face.
         if(heads==null||tails==null){heads=null;tails=null;}
-        skins=new Skins(back!=null?back:fallback!=null?fallback:DEFAULT_BACK,heads,tails,load(manager,definition,"playmat"));
+        skins=new Skins(back!=null?back:fallback!=null?fallback:DEFAULT_BACK,heads,tails,
+            load(manager,definition,"playmat"),load(manager,definition,"opponent_playmat"));
     }
     private static CardArt load(ResourceManager manager,JsonObject definition,String key){
         try{return definition.has(key)&&!definition.get(key).isJsonNull()?load(manager,Identifier.of(definition.get(key).getAsString())):null;}

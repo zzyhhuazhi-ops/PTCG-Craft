@@ -6,6 +6,35 @@ import java.util.List;
 public final class CoinAnimationTest {
     static void check(boolean ok,String why){if(!ok)throw new AssertionError(why);}
     public static void main(String[] args){
+        check(CoinAnimation.openingAngle(-1)==0,"opening rotation starts before its event");
+        check(Math.abs(Math.cos(CoinAnimation.openingAngle(50)))<.0001,"sampled opening edge-on pose was lost");
+        check(Math.cos(CoinAnimation.openingAngle(100))<-.9999,"sampled opening back face was lost");
+        check(CoinAnimation.openingReveal(1500)==0&&CoinAnimation.openingReveal(1750)==1,"opening reveal left its sampled 1.5–1.75 s window");
+        check(CoinAnimation.openingTextAlpha(1600)==0&&CoinAnimation.openingTextAlpha(1750)==1,"text must follow the empty reveal capsule");
+        check(CoinAnimation.openingTextAlpha(2450)==0&&CoinAnimation.openingLabelAlpha(2500)>0,"text must leave before the capsule");
+        check(CoinAnimation.openingLabelAlpha(2600)==0&&CoinAnimation.opacity(2650,1)==1,"coin/backdrop must hold after the label exits");
+        check(CoinAnimation.openingOpacity(2650)==1&&CoinAnimation.openingOpacity(2850)==0,"opening backdrop must clear in sampled 2.65–2.85 s exit");
+        check(CoinAnimation.openingExitScale(2700)>.9&&CoinAnimation.openingExitScale(2750)>.4&&CoinAnimation.openingExitScale(2750)<.6,"opening coin must contract through the sampled half-size exit pose");
+        check(CoinAnimation.openingExitScale(2800)<.15&&CoinAnimation.openingExitScale(2850)==0,"opening coin must disappear before turn choice");
+        check(CoinAnimation.duration(1)==3_000_000_000L,"visual exit must not shorten the confirmed input/AI gate");
+        check(CoinAnimation.firstGridTravel(1550)==0&&CoinAnimation.firstGridTravel(1833)==1,"premature first grid move");
+        check(CoinAnimation.firstHeight(0)>1.9&&CoinAnimation.firstHeight(300)>.9&&CoinAnimation.firstHeight(600)<.1&&CoinAnimation.firstHeight(1000)==0,"first toss must rise from the lower table and settle into its center");
+        check(CoinAnimation.bearing(2)>180&&CoinAnimation.bearing(1)!=CoinAnimation.bearing(3),"grouped coin stamps must be free to occupy the full turn");
+        int[] gridLandingMs={2567,3200,3867,4500,5167,5800,6433};
+        for(int i=0;i<gridLandingMs.length;i++)
+            check(Math.abs(CoinAnimation.landing(i+1)-gridLandingMs[i])<=1000./30,"grouped coin landing outside source sample");
+        check(CoinAnimation.duration(8)/1e6>7900&&CoinAnimation.duration(8)/1e6<=7967,"grouped result dismissed outside observed interval");
+        for(int fps:new int[]{30,60,120}){
+            double previous=0;
+            for(int frame=0;frame<=fps*3;frame++){
+                double ms=frame*1000./fps,angle=CoinAnimation.openingAngle(ms);
+                check(Double.isFinite(angle)&&angle>=previous&&angle<=6*Math.PI,"opening spin reversed or exceeded three turns");
+                if(ms>=700)check(Math.cos(angle)>.9999,"opening result remained edge-on after landing");
+                for(double alpha:new double[]{CoinAnimation.openingReveal(ms),CoinAnimation.openingTextAlpha(ms),CoinAnimation.openingLabelAlpha(ms),CoinAnimation.openingOpacity(ms),CoinAnimation.openingExitScale(ms)})
+                    check(Double.isFinite(alpha)&&alpha>=0&&alpha<=1,"invalid opening layer opacity at "+fps+" FPS");
+                previous=angle;
+            }
+        }
         for(int[] size:new int[][]{{640,360},{320,480},{320,640},{640,240}}){
             double step=CoinAnimation.spacing(size[0],size[1]);
             check(step*1.4<size[0]/2.,"outer coin crosses narrow viewport edge");

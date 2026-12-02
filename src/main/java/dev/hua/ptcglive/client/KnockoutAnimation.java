@@ -2,6 +2,11 @@ package dev.hua.ptcglive.client;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 import dev.hua.ptcglive.client.PtcgLiveTableLayout.Rect;
+import dev.hua.ptcglive.engine.MatchClientView;
+import dev.hua.ptcglive.engine.field.BattlefieldState.PokemonView;
+import dev.hua.ptcglive.rules.CardInstance;
+import dev.hua.ptcglive.view.MatchPresentation.Cue;
+import java.util.*;
 import net.fabricmc.fabric.api.client.rendering.v1.CoreShaderRegistrationCallback;
 import net.minecraft.client.gl.ShaderProgram;
 import net.minecraft.client.gui.DrawContext;
@@ -11,6 +16,38 @@ import net.minecraft.util.Identifier;
 /** Public departing stack only. This renderer cannot move or remove a game card. */
 final class KnockoutAnimation {
     private static ShaderProgram shader;
+    record Landing(UUID seat,boolean lost,CardInstance card){}
+    static double pileStart(int index,int count){
+        return 800+index*Math.min(133.,200./Math.max(1,count-1));
+    }
+    static double pileEnd(int index,int count){return pileStart(index,count)+150;}
+    static List<Landing> arrivals(MatchClientView before,MatchClientView after,Cue cue,PokemonView mon,Set<UUID> claimed){
+        var arrivals=new ArrayList<Landing>();
+        var attached=new HashSet<>(mon.attachedEnergyIds());
+        mon.attachedTools().forEach(card->attached.add(card.instanceId()));
+        var stack=mon.evolutionCardIds().isEmpty()?List.of(mon.topCardId()):mon.evolutionCardIds();
+        for(var seat:after.players()){
+            var prior=before.players().stream().filter(p->seat.id().equals(p.id())).findFirst().orElse(null);
+            if(prior==null)continue;
+            for(boolean lost:new boolean[]{false,true}){
+                var pile=lost?seat.lostZone():seat.discard();
+                var previous=lost?prior.lostZone():prior.discard();
+                boolean hostPile=seat.id().equals(cue.seat())&&cue.text().endsWith(lost?"放逐区":"弃牌区");
+                var added=pile.stream().filter(c->!claimed.contains(c.instanceId())&&!previous.contains(c)).toList();
+                for(var c:added){
+                    boolean member=attached.contains(c.instanceId());
+                    // The public view has definition IDs for evolution layers. Only associate
+                    // copies when all new candidates of that name fit this departing stack.
+                    if(!member&&hostPile&&stack.contains(c.definitionId())){
+                        long copies=added.stream().filter(x->x.definitionId().equals(c.definitionId())&&!attached.contains(x.instanceId())).count();
+                        member=copies<=Collections.frequency(stack,c.definitionId());
+                    }
+                    if(member&&claimed.add(c.instanceId()))arrivals.add(new Landing(seat.id(),lost,c));
+                }
+            }
+        }
+        return List.copyOf(arrivals);
+    }
     record Pose(double cardAlpha,double flash,double ring,double radius,double fragments){}
     static Pose sample(double ms){
         var t=BattleAnimationEngine.knockout();
@@ -33,19 +70,23 @@ final class KnockoutAnimation {
         }
         // Debris is behind the flash: it must not cut opaque gray holes into the peak.
         fragments(BattleEffects.mesh(c),x,y,s,p.fragments(),quality);
-        if(p.flash()>0||p.ring()>0){
+        if(p.flash()>0||p.ring()>0||quality==BattleAnimationEngine.Quality.HIGH&&ms>=300&&ms<700){
             if(shader!=null&&quality==BattleAnimationEngine.Quality.HIGH){
                 c.draw();RenderSystem.enableBlend();RenderSystem.defaultBlendFunc();RenderSystem.disableCull();RenderSystem.disableDepthTest();
                 try{
                     RenderSystem.setShader(()->shader);
                     shader.getUniformOrDefault("Phase").set((float)p.flash(),(float)p.ring(),(float)p.radius(),(float)(ms/1000));
-                    quad(c,x-s*1.8,y-s*1.8,s*3.6,s*3.6,-1);
+                    quad(c,x-s*2.2,y-s*2.2,s*4.4,s*4.4,-1);
                 }finally{RenderSystem.enableCull();RenderSystem.enableDepthTest();RenderSystem.disableBlend();RenderSystem.setShader(GameRenderer::getPositionTexColorProgram);}
             }else{
                 var mesh=BattleEffects.mesh(c);
-                BattleEffectMesh.glow(mesh,x,y,s*1.3,tint(0x60FFFF,p.flash()));
-                BattleEffectMesh.ellipse(mesh,x,y,s*.5,s*.5,tint(0xFFFFFF,p.flash()));
-                BattleEffectMesh.ring(mesh,x,y,s*p.radius(),1,s*.035,tint(0x50F5FF,p.ring()));
+                BattleEffectMesh.glow(mesh,x,y,s*(.55+p.flash()),tint(0x77FFFF,p.flash()));
+                BattleEffectMesh.ellipse(mesh,x,y,s*p.radius(),s*p.radius()*.92,tint(0xFFFFFF,p.flash()));
+                if(ms<433)BattleEffectMesh.ring(mesh,x,y,s*p.radius(),.92,s*.025,tint(0x65F8FF,p.ring()));
+                if(ms>=266){
+                    double second=.18+2.75*Math.clamp((ms-254)/1000.,0,.123)+1.23*Math.max(0,(ms-377)/1000.);
+                    BattleEffectMesh.ring(mesh,x,y,s*second,.92,s*.022,tint(0xA4FFFF,p.ring()));
+                }
             }
         }
     }
@@ -68,14 +109,14 @@ final class KnockoutAnimation {
             // Uneven clusters: a broad lower-left group and a smaller upper-right group.
             // Independent distances avoid the former perfectly circular debris necklace.
             boolean debris=i%3!=0;
-            double orbit=Math.PI-(progress-.35)*3.5+(i%4==0?Math.PI:0);
-            double cx=Math.cos(orbit)*.65,cy=Math.sin(orbit)*.60;
-            double distance=.10+scatter*.25;
+            double orbit=Math.PI-(progress-.35)*2.25+(i%4==0?Math.PI:0);
+            double cx=Math.cos(orbit)*(.76+.27*p),cy=Math.sin(orbit)*(.66+.29*p);
+            double distance=.095+scatter*.22;
             double px=x+size*(cx+Math.cos(angle)*distance+(.10-scatter*.25)*p);
             double py=y+size*(cy+Math.sin(angle)*distance+(seed-.30)*p*.45);
             double a=debris?BattleMotion.smooth(Math.clamp((p-.12)/.16,0,1))*(1-BattleMotion.smooth(Math.clamp((p-.54)/.25,0,1)))
                 :BattleMotion.smooth(Math.min(1,p/.10))*(1-BattleMotion.smooth(Math.clamp((p-.55)/.30,0,1)));
-            double w=size*(debris?.085+seed*.065:.022+seed*.018)*(1-p*.18);
+            double w=size*(debris?.102+seed*.082:.022+seed*.018)*(1-p*.18);
             int color=tint(debris?0x8CB5C0:0x83FFFF,a*(debris?.76:.95));
             // Concave eight-point chips form clusters, not a necklace of identical hexagons.
             for(int j=0;j<8;j++){

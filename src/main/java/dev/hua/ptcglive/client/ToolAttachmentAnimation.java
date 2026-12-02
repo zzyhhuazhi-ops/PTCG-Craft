@@ -17,9 +17,23 @@ final class ToolAttachmentAnimation {
     static double returnEnd(){return BattleAnimationEngine.tool().sample("return.end.ms",0,300);}
     static double returnStagger(){return BattleAnimationEngine.tool().sample("return.stagger.ms",0,100);}
     static double returnProgress(double ms){return BattleAnimationEngine.tool().sample("return.progress",ms,1);}
-    static PocketTableCamera.Pose discardPose(PocketTableCamera.Pose pile,double ms){
+    record Offset(double x,double y){}
+    static Offset discardOffset(Rect pile,int viewportTop,double viewportCenter,double left){
+        // On a shallow far edge, spend the unavailable vertical travel sliding inward.
+        double normalLift=pile.height()*1.5;
+        double lift=Math.clamp(pile.y()-viewportTop-pile.height()*.12,0,normalLift);
+        double inward=Math.signum(viewportCenter-pile.x()-pile.width()*.5);
+        return new Offset(inward*pile.width()*.72*(1-lift/normalLift)*left,-lift*left);
+    }
+    static PocketTableCamera.Pose discardPose(PocketTableCamera camera,PocketTableCamera.Pose pile,double ms){
         double left=1-discardProgress(ms);
-        return pile.move(0,pile.height()*2*left,0).scale(1+.06*left).angles(pile.tilt(),pile.yaw()-discardAngle(ms));
+        if(left<=0)return pile;
+        var viewport=camera.viewport;
+        var delta=discardOffset(camera.bounds(pile),viewport.y(),viewport.x()+viewport.width()*.5,left);
+        var center=camera.project(pile);
+        var point=camera.plane(center.x()+delta.x(),center.y()+delta.y(),pile.y()+pile.height()*.11*left);
+        return pile.move(point.x()-pile.x(),point.y()-pile.y(),point.z()-pile.z())
+            .scale(1+.06*left).angles(pile.tilt(),pile.yaw()-discardAngle(ms));
     }
     static Rect icon(Rect target,int index){
         int w=Math.max(8,(int)Math.round(target.width()*.36)),h=Math.max(6,(int)Math.round(w*.75));

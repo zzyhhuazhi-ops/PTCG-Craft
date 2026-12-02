@@ -1,6 +1,7 @@
 package dev.hua.ptcglive.engine;
 
 import dev.hua.ptcglive.engine.field.BattlefieldState.PokemonView;
+import dev.hua.ptcglive.engine.field.BattlefieldState;
 import dev.hua.ptcglive.rules.CardInstance;
 import java.util.List;
 import java.util.UUID;
@@ -136,7 +137,11 @@ public record MatchClientView(UUID matchId, UUID viewingSeat, MatchPhase phase, 
     /** Discard and Lost Zone are public face-up zones; deck, hand and prizes remain filtered above. */
     public record Player(UUID id, int handSize, int deckSize, int prizeCount, PokemonView active,
                          List<PokemonView> bench, List<CardInstance> discard, List<CardInstance> lostZone,
-                         boolean gxUsed, boolean vstarUsed, List<FaceUpPrize> faceUpPrizes) {
+                         boolean gxUsed, boolean vstarUsed, List<FaceUpPrize> faceUpPrizes, Integer benchCapacity) {
+        public Player(UUID id,int handSize,int deckSize,int prizeCount,PokemonView active,List<PokemonView> bench,
+            List<CardInstance> discard,List<CardInstance> lostZone,boolean gxUsed,boolean vstarUsed,List<FaceUpPrize> faceUpPrizes) {
+            this(id,handSize,deckSize,prizeCount,active,bench,discard,lostZone,gxUsed,vstarUsed,faceUpPrizes,5);
+        }
         public Player(UUID id,int handSize,int deckSize,int prizeCount,PokemonView active,List<PokemonView> bench,
             List<CardInstance> discard,List<CardInstance> lostZone) {
             this(id,handSize,deckSize,prizeCount,active,bench,discard,lostZone,false,false,List.of());
@@ -145,7 +150,11 @@ public record MatchClientView(UUID matchId, UUID viewingSeat, MatchPhase phase, 
             List<CardInstance> discard,List<CardInstance> lostZone,boolean gxUsed,boolean vstarUsed) {
             this(id,handSize,deckSize,prizeCount,active,bench,discard,lostZone,gxUsed,vstarUsed,List.of());
         }
-        public Player { bench=List.copyOf(bench); discard = List.copyOf(discard); lostZone = List.copyOf(lostZone); faceUpPrizes=List.copyOf(faceUpPrizes); }
+        public Player {
+            bench=List.copyOf(bench); discard = List.copyOf(discard); lostZone = List.copyOf(lostZone); faceUpPrizes=List.copyOf(faceUpPrizes);
+            // Older snapshots omit this public rule result. Never infer it from private cards.
+            benchCapacity=benchCapacity==null?5:Math.clamp(benchCapacity,0,BattlefieldState.MAX_BENCH_SIZE);
+        }
         public record FaceUpPrize(int slot,String cardId) { }
     }
 }

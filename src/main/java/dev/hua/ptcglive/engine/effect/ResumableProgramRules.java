@@ -274,6 +274,14 @@ public final class ResumableProgramRules {
                     if(pokemonSource||trigger!=EffectTrigger.ON_CARD_PLAYED)throw new IllegalArgumentException("本回合GX许可须来自训练家结算");
                     TurnGxPermission.from(effect);
                 }
+                case "return_self_to_bottom_ordered","lost_zone_hand_pokemon_per_psychic_energy" -> {
+                    if(!pokemonSource||trigger!=EffectTrigger.AFTER_ATTACK)throw new IllegalArgumentException("须由宝可梦招式伤害后结算");
+                    EffectSchemaValidator.validate(effect);
+                }
+                case "burn_attached_energy" -> {
+                    if(!pokemonSource||trigger!=EffectTrigger.ON_ACTIVATE)throw new IllegalArgumentException("能量燃烧须为不限次主动特性");
+                    EffectSchemaValidator.validate(effect);
+                }
                 case "remove_attack_effects" -> {
                     if(pokemonSource||trigger!=EffectTrigger.ON_CARD_PLAYED)throw new IllegalArgumentException("清除招式效果须来自训练家结算");
                     RemoveAttackEffects.both(effect);
@@ -323,7 +331,7 @@ public final class ResumableProgramRules {
                 case "prevent_damage", "prevent_effects" -> { ProtectionEffect.from(effect); single(target,pokemonSource); }
                 case "draw" -> {
                     DrawCount.from(effect);
-                    if(DrawCount.upTo(effect)&&(pokemonSource||trigger!=EffectTrigger.ON_CARD_PLAYED))
+                    if(DrawCount.upTo(effect)&&effect.arguments().containsKey("count_type")&&(pokemonSource||trigger!=EffectTrigger.ON_CARD_PLAYED))
                         throw new IllegalArgumentException("按奖赏数可选抽牌只核验训练家使用入口");
                     number(effect, 1, 60);
                     if (target != EffectTarget.SELF && target != EffectTarget.HAND && target != EffectTarget.DECK

@@ -3,6 +3,13 @@ package dev.hua.ptcglive.client;
 /** Analytic seconds-based poses: render rate and server random state never affect the trajectory. */
 final class BattleMotion {
     private BattleMotion(){}
+    /** Local acknowledgement only: it never delays or repeats the button's action. */
+    static final class ButtonPress {
+        private long started;
+        private boolean pressed;
+        void press(long now){started=now;pressed=true;}
+        double sample(long now){return pressed?1-out((now-started)/180_000_000.):0;}
+    }
     static final class ButtonHover {
         private boolean focused;
         private long changed;
@@ -51,10 +58,29 @@ final class BattleMotion {
         if(seconds<.30)return 1.18-.18*smooth((seconds-.12)/.18);
         return 1;
     }
-    static double numberOpacity(double seconds){return unit(seconds/.05)*unit((1.10-seconds)/.24);}
+    static double numberOpacity(double seconds){return numberOpacity(seconds,.05);}
+    static double numberOpacity(double seconds,double fadeIn){return unit(seconds/fadeIn)*unit((1.10-seconds)/.24);}
     static double hpProgress(AnimationTimeline timeline,double hitMs){
         double start=timeline.sample("hp.startMs",0,0),end=timeline.sample("hp.endMs",0,0);
         return end<=start?(hitMs>=end?1:0):smooth((hitMs-start)/(end-start));
+    }
+    /** HP still to play back, relative to the confirmed total. A lethal hit can only remove the HP that was left. */
+    static int pendingHpChange(int maxHp,int previousDamage,int delta,double progress,boolean attackDamage){
+        int before=Math.clamp((long)maxHp-previousDamage,0,maxHp);
+        int after=Math.clamp((long)maxHp-previousDamage-delta,0,maxHp);
+        int change=before-after;
+        if(progress<=0)return change;
+        if(progress>=1)return 0;
+        if(attackDamage&&change>0){
+            int shown=10*(int)Math.floor(change*progress/10);
+            return change-shown;
+        }
+        return change-(int)Math.round(change*progress);
+    }
+
+    static double hpLossEmphasis(double progress){
+        if(progress<=0||progress>=1)return 0;
+        return Math.min(1,progress/.006)*Math.min(1,(1-progress)/.035);
     }
     static double flight(double seconds,double duration){return smooth(seconds/duration);}
     /** Pocket turn ribbon entry/exit; the separate slow glide continues while the title is readable. */

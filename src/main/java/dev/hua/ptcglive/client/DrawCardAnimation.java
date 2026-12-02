@@ -13,7 +13,7 @@ final class DrawCardAnimation {
     static boolean draw(MatchPresentation.Cue cue){return cue.kind()==MatchPresentation.Kind.DRAW&&cue.amount()>0&&cue.amount()<=60;}
     static long duration(boolean own){return (long)((own?REVEAL_MS:HIDDEN_MS)*1e6);}
     static double offsetMs(boolean own,int count,int index){
-        return count<=1?0:index*Math.min(own?1000:150,(own?2400.:1200.)/(count-1));
+        return count<=1?0:index*Math.min(own?1000:250,(own?2400.:1200.)/(count-1));
     }
     static long duration(boolean own,int count){return duration(own)+(long)(offsetMs(own,count,count-1)*1e6);}
 
@@ -65,13 +65,43 @@ final class DrawCardAnimation {
         return added.size()==count?added:List.of();
     }
 
+    /** Public back-stack endpoint shared by the flight and the opponent's avatar HUD. */
+    static Rect opponentHandSlot(Rect avatar,int ui,int index){
+        // Seven fixed miniature backs beside the public count: no private identities and no reflow on arrival.
+        return new Rect(avatar.right()-24*ui+Math.clamp(index,0,6)*2*ui,
+            avatar.bottom()-14*ui,9*ui,12*ui);
+    }
+
+    /** Opening deal flips the owner's bound card during flight, without the normal center reading hold. */
+    static EvolutionAnimation.Pose dealPose(Rect deck,Rect hand,boolean own,double ms){
+        var flight=pose(deck,hand,hand,false,ms);
+        double flip=own?smooth((ms-60)/220):0;
+        return new EvolutionAnimation.Pose(flight.x(),flight.y(),flight.width(),flight.height(),flip,
+            flight.tilt(),flight.yaw(),flight.pitch());
+    }
     static EvolutionAnimation.Pose pose(Rect deck,Rect stage,Rect hand,boolean reveal,double ms){
+        return pose(deck,stage,hand,reveal,ms,true);
+    }
+    static double insertion(double ms){
+        double travel=smooth((ms-975)/310);
+        return .97*travel+.03*smooth((ms-1180)/220);
+    }
+    static double insertion(double ms,int count){
+        if(count==1)return insertion(ms);
+        return .97*smooth((ms-1050)/260)+.03*smooth((ms-1270)/130);
+    }
+    static EvolutionAnimation.Pose pose(Rect deck,Rect stage,Rect hand,boolean reveal,double ms,boolean single){
         if(!reveal){
             double p=smooth(ms/HIDDEN_MS);
-            return new EvolutionAnimation.Pose(mix(cx(deck),cx(hand),p),mix(cy(deck),cy(hand),p)-Math.sin(p*Math.PI)*deck.height()*.4,
+            // The Live opponent hand is tucked above the viewport. Keep a travelling back on the table
+            // until it tucks into the row, including when the row is full.
+            double bow=!single&&hand.y()<0?.72:-.4;
+            return new EvolutionAnimation.Pose(mix(cx(deck),cx(hand),p),mix(cy(deck),cy(hand),p)+Math.sin(p*Math.PI)*deck.height()*bow,
                 mix(deck.width(),hand.width(),p),mix(deck.height(),hand.height(),p),0,Math.sin(p*Math.PI)*-12,0,0);
         }
-        double skim=smooth(ms/200),launch=out((ms-200)/200),settle=smooth((ms-1100)/300),flip=smooth((ms-100)/300);
+        double skim=smooth(ms/200),launch=single?out((ms-200)/200):smooth((ms-230)/200);
+        double settle=insertion(ms,single?1:2);
+        double flip=single?smooth((ms-60)/280):smooth((ms-130)/240);
         double x=mix(cx(deck),cx(stage),skim),y=mix(cy(deck),cy(hand),skim);
         double w=mix(deck.width(),stage.width()*.75,skim),h=mix(deck.height(),stage.height()*.75,skim);
         return new EvolutionAnimation.Pose(mix(mix(x,cx(stage),launch),cx(hand),settle),

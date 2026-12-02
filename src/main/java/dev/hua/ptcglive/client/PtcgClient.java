@@ -145,12 +145,13 @@ public final class PtcgClient implements ClientModInitializer {
             var snapshot = payload.snapshotJson().isEmpty() ? null : new com.google.gson.Gson().fromJson(payload.snapshotJson(), dev.hua.ptcglive.engine.MatchSession.Snapshot.class);
             // A match opens directly on the draggable tabletop. The legacy text
             // panel remains only as a compatibility fallback for old screens.
-            if (payload.openScreen() && snapshot != null) context.client().setScreen(new MatchTableScreen(snapshot));
+            if (payload.openScreen() && snapshot != null) context.client().setScreen(new MatchTableScreen(snapshot, payload.reconnectPaused()));
             else {
                 var current = context.client().currentScreen;
                 MatchDisplay display = current instanceof MatchDisplay visible ? visible
                     : current instanceof CardViewScreen preview && preview.parentScreen() instanceof MatchDisplay parent ? parent : null;
                 if (display != null && (snapshot == null || display.matchId().equals(snapshot.game().matchId()))) {
+                    display.reconnectPaused(payload.reconnectPaused());
                     display.update(snapshot, payload.messageZh());
                       // Every update invalidates issued attack indices, including while a large card is open.
                       if (current instanceof CardViewScreen preview && preview.parentScreen() instanceof MatchTableScreen table)

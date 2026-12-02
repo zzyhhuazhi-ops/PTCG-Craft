@@ -37,6 +37,8 @@ public final class DeckValidator {
                 + PrintedRegulationMarks.labelZh(instance.definitionId()) + "；缺少战斗规则数据，不能用于对战。")); continue; }
             boolean prism = card.pokemonFamilies().contains(PokemonFamily.PRISM_STAR) || card.specialDeckLimits().containsKey("棱镜之星");
             String deckName = card.nameZh() + (prism ? "◇" : "");
+            if(deckName.endsWith("LV.X")&&combat.pokemon(card.id()).filter(p->p.printedRules()==dev.hua.ptcglive.engine.field.PokemonPrintedRules.LEVEL_UP).isPresent())
+                deckName=deckName.substring(0,deckName.length()-4).stripTrailing();
             if (!card.basicEnergy()) {
                 namedCopies.merge(deckName, 1, Integer::sum);
                 namedLimits.merge(deckName, card.copyLimit(), Math::min);

@@ -13,10 +13,39 @@ public final class TrainerPlayAnimationTest {
         check(TrainerPlayAnimation.color("sv1_en_193")==0xFFD395FF,"tool style");
         check(TrainerPlayAnimation.color("sv1_en_167")==0xFF72F838,"stadium green style");
         check(!TrainerPlayAnimation.calibratedReveal(null),"missing public card remains a safe fallback");
-        check(TrainerPlayAnimation.flashTime("sv1_en_167",1100,true)==1100,"stadium must not inherit item advance");
-        for(int width:new int[]{640,1280,1920}){
-            var layout=PtcgLiveTableLayout.forScreen(width,720);var slot=StadiumAnimation.slot(layout);
-            check(slot.x()==layout.stadiumX()&&slot.y()==layout.stadiumY()&&slot.width()==layout.benchWidth()&&slot.height()==layout.benchHeight(),"stadium must land on card bounds, not padded slot");
+        double stadiumLead=TrainerPlayAnimation.flashTime("sv1_en_167",1100,true);
+        double stadiumPeak=TrainerPlayAnimation.flashTime("sv1_en_167",1167,true);
+        check(t.sample("flash.item",stadiumLead,1)==0&&t.sample("flash.item",stadiumPeak,0)>.95,"Stadium flash lost its readable hold or its peak");
+        check(StadiumAnimation.revealPoseMs(216,true)<0&&StadiumAnimation.revealPoseMs(250,false)<0,"premature central Stadium card");
+        check(StadiumAnimation.revealPoseMs(234,true)>=0&&StadiumAnimation.revealPoseMs(267,false)>=0,"missing confirmed Stadium reveal");
+        check(StadiumAnimation.departingFace(50)==1&&StadiumAnimation.departingLight(50)==0,"old Stadium dissolves before the departure cue");
+        check(StadiumAnimation.departingFace(200)<.5&&StadiumAnimation.departingLight(200)>.99,"old Stadium must shrink within the cyan flash");
+        check(StadiumAnimation.departingFace(300)==0&&StadiumAnimation.departingMote(300)==0&&StadiumAnimation.departingMote(600)==1,"intact Stadium must not fly across the field during replacement");
+        check(!TrainerPlayAnimation.pose(hand,center,true,"sv1_en_167",StadiumAnimation.revealPoseMs(433,true)).front()
+            &&TrainerPlayAnimation.pose(hand,center,true,"sv1_en_167",StadiumAnimation.revealPoseMs(467,true)).front(),
+            "opponent Stadium flips outside the observed turn");
+        for(int[] size:new int[][]{{640,480},{1280,720},{1920,800},{480,720}}){
+            var layout=PtcgLiveTableLayout.forScreen(size[0],size[1]);var slot=StadiumAnimation.slot(layout);
+            var camera=new PocketTableCamera(size[0],size[1],new Rect(0,0,size[0],size[1]),PocketTableCamera.Settings.defaults());
+            var rest=camera.card(slot,layout);
+            for(boolean far:new boolean[]{false,true}){
+                var resting=camera.project(rest);
+                double previous=1;
+                for(double ms=StadiumAnimation.FIELD_ENTER_MS;ms<StadiumAnimation.LAND_MS;ms+=1000./120){
+                    double lift=StadiumAnimation.fieldLift(ms);
+                    var pose=StadiumAnimation.fieldPose(camera,rest,far,lift);var point=camera.project(pose);
+                    check(lift<=previous&&lift>0&&point.y()<resting.y(),"Stadium must descend toward its final slot");
+                    check((far?point.x()-resting.x():resting.x()-point.x())>0,"Stadium approaches from wrong side");
+                    previous=lift;
+                }
+                check(StadiumAnimation.fieldLift(2200)>.85&&StadiumAnimation.fieldLift(2267)<.3,"Stadium must hover before its last short drop");
+                check(StadiumAnimation.fieldPose(camera,rest,far,StadiumAnimation.fieldLift(2300)).equals(rest),"Stadium landing shifts at handoff");
+            }
+            check(slot.equals(layout.stadiumCard())&&!slot.equals(layout.stadiumSlot()),"stadium must land on rendered card bounds, not padded slot");
+            var landed=StadiumAnimation.flight(center,slot,1);
+            check(Math.abs(landed.x()-(slot.x()+slot.width()/2.))<1e-8
+                &&Math.abs(landed.y()-(slot.y()+slot.height()/2.))<1e-8
+                &&landed.width()==slot.width()&&landed.height()==slot.height(),"stadium flight must settle into its rendered card bounds");
         }
         check(TrainerPlayAnimation.color("unknown-public-card")==0xFF10F8FF,"unknown card fallback");
         check(!TrainerPlayAnimation.item(null)&&!TrainerPlayAnimation.item("unknown-public-card"),"missing identity must not create an item reveal");
@@ -35,6 +64,11 @@ public final class TrainerPlayAnimationTest {
                 check(area<=1e-8,"tool burst has back-facing GUI triangles; culling hides the impact rays");cursor[0]=0;
             }
         },ToolAttachmentAnimation.icon(center,0),67,remove,BattleAnimationEngine.Quality.HIGH);
+        var camera=new PocketTableCamera(1280,720,new Rect(0,0,1280,720),PocketTableCamera.Settings.defaults());
+        var farPile=ToolAttachmentAnimation.discardOffset(new Rect(1090,24,108,96),0,640,1);
+        var nearPile=ToolAttachmentAnimation.discardOffset(new Rect(1090,482,108,96),0,640,1);
+        check(farPile.x()<0&&24+farPile.y()>=0,"far discard flies above the window");
+        check(nearPile.x()==0&&nearPile.y()==-144,"near discard lost the downward landing");
         for(boolean opponent:new boolean[]{false,true})for(int fps:new int[]{30,60,120}){
             var pile=new PocketTableCamera.Pose(1,0,2,1,1.4,0,opponent?180:0);
             var corner=pile.vertex(0,0);
@@ -44,7 +78,7 @@ public final class TrainerPlayAnimationTest {
                 double ms=i*1000./fps,p=ToolAttachmentAnimation.discardProgress(ms);
                 check(p>=previous&&p<=1,"discard landing reversed or overshot");previous=p;
                 if(ms<ToolAttachmentAnimation.discardStart())check(p==0,"discard appeared before source interval");
-                if(ms>=ToolAttachmentAnimation.discardEnd())check(ToolAttachmentAnimation.discardPose(pile,ms).equals(pile),"discard did not settle into the exact table pose");
+                if(ms>=ToolAttachmentAnimation.discardEnd())check(ToolAttachmentAnimation.discardPose(camera,pile,ms).equals(pile),"discard did not settle into the exact table pose");
             }
         }
         for(boolean remove:new boolean[]{false,true})for(int fps:new int[]{30,60,120})for(int i=0;i<=fps;i++){

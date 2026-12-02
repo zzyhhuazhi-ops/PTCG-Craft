@@ -25,19 +25,39 @@ final class BattleUi {
     static void centeredText(DrawContext c,TextRenderer f,String text,int x,int y,int color,boolean shadow,int scale){
         text(c,f,text,x-f.getWidth(label(text))*scale/2,y,color,false,scale);
     }
+    static void fittedCenteredText(DrawContext c,TextRenderer f,String text,int x,int y,int width,int color,int scale){
+        var label=label(text);int measured=f.getWidth(label);
+        float fit=Math.min(scale,Math.max(1,width)/(float)Math.max(1,measured));
+        c.getMatrices().push();c.getMatrices().translate(x,y,0);c.getMatrices().scale(fit,fit,1);
+        c.drawText(f,label,-measured/2,0,color,false);c.getMatrices().pop();
+    }
+    /** Live HUD labels keep the same contrast on dark mats and bright temporary effects. */
+    static void liveLabel(DrawContext c,TextRenderer f,String text,int x,int y,int width,int scale){
+        var label=label(text);int measured=f.getWidth(label);
+        float fit=Math.min(scale,Math.max(1,width)/(float)Math.max(1,measured));
+        c.getMatrices().push();c.getMatrices().translate(x,y,0);c.getMatrices().scale(fit,fit,1);
+        for(int dx=-1;dx<=1;dx++)for(int dy=-1;dy<=1;dy++)if(dx!=0||dy!=0)
+            c.drawText(f,label,-measured/2+dx,dy,0xFF142533,false);
+        c.getMatrices().translate(0,0,.1f);
+        c.drawText(f,label,-measured/2,0,0xFFF2F7FF,false);c.getMatrices().pop();
+    }
     /** Rounded scanlines include coverage at the arc edge; no square Minecraft corners. */
     static void round(DrawContext c,int x,int y,int w,int h,int radius,int color) {
         if(w<=0||h<=0)return;
         int r=Math.min(radius,Math.min(w,h)/2);
-        c.fill(x,y+r,x+w,y+h-r,color);
-        for(int dy=0;dy<r;dy++) {
-            double inset=r-Math.sqrt(Math.max(0,r*r-Math.pow(r-dy-.5,2))); int whole=(int)Math.ceil(inset);
-            for(int side=0;side<2;side++) { int yy=side==0?y+dy:y+h-1-dy;
-                c.fill(x+whole,yy,x+w-whole,yy+1,color);
-                if(whole>0){int edge=fade(color,whole-inset);
-                    c.fill(x+whole-1,yy,x+whole,yy+1,edge); c.fill(x+w-whole,yy,x+w-whole+1,yy+1,edge);}
+        // DrawContext.fill otherwise flushes each scanline separately. Keep the
+        // exact coverage and painter order, but submit this shape as one batch.
+        c.draw(()->{
+            c.fill(x,y+r,x+w,y+h-r,color);
+            for(int dy=0;dy<r;dy++) {
+                double inset=r-Math.sqrt(Math.max(0,r*r-Math.pow(r-dy-.5,2))); int whole=(int)Math.ceil(inset);
+                for(int side=0;side<2;side++) { int yy=side==0?y+dy:y+h-1-dy;
+                    c.fill(x+whole,yy,x+w-whole,yy+1,color);
+                    if(whole>0){int edge=fade(color,whole-inset);
+                        c.fill(x+whole-1,yy,x+whole,yy+1,edge); c.fill(x+w-whole,yy,x+w-whole+1,yy+1,edge);}
+                }
             }
-        }
+        });
     }
     private static int fade(int color,double a){return ((int)((color>>>24)*Math.clamp(a,0,1))<<24)|(color&0xFFFFFF);}
     static void panel(DrawContext c,Rect a,int k){
@@ -47,7 +67,7 @@ final class BattleUi {
     }
     static void table(DrawContext c,PtcgLiveTableLayout l,boolean target){
         int w=l.screenWidth(),h=l.screenHeight(),cy=l.centerY();
-        c.fillGradient(0,0,w,h,0xFFF0F2FF,0xFFBBE5F9);
+        c.fillGradient(0,0,w,h,0xFFBA626B,0xFF4E88CE);
         var mat=BattleCosmetics.playmat();
         if(mat!=null){
             BattleCosmetics.draw(c,mat,0,0,w,h);
@@ -66,6 +86,8 @@ final class BattleUi {
         c.draw();c.enableScissor(0,cy,w,h);
         BattleEffectMesh.ellipse(BattleEffects.mesh(c),cx,cy,rx-11*l.ui(),ry-11*l.ui(),0xFFA7D4F0);
         c.draw();c.disableScissor();
+        c.fillGradient(0,0,w,cy,0x66B74355,0x00B74355);
+        c.fillGradient(0,cy,w,h,0x003464BA,0x663464BA);
         double radius=Math.min(w*.26,h*.39);
         BattleEffectMesh.ellipse(BattleEffects.mesh(c),w*.5,cy,radius,radius,0x52FFFFFF);
         BattleEffectMesh.ring(BattleEffects.mesh(c),w*.5,cy,radius*.93,1,2*l.ui(),0x80FFFFFF);
@@ -97,12 +119,29 @@ final class BattleUi {
         String text=Integer.toString(count);int w=(f.getWidth(text)+8)*k;
         round(c,right-w,bottom-10*k,w,11*k,5*k,PAPER);BattleUi.text(c,f,text,right-w+4*k,bottom-9*k,INK,false,k);
     }
+    /** Includes the pill's border and its two-pixel overhang beyond the right anchor. */
+    static int hpWidth(TextRenderer f,int remaining,EnergyType type,int k,double emphasis){
+        int digits=(int)Math.ceil(f.getWidth(label(Integer.toString(remaining)))*k*(1+.48*emphasis));
+        return digits+((type==null?0:13)+6)*k;
+    }
     static void hp(DrawContext c,TextRenderer f,int remaining,EnergyType type,int right,int top,int k){
+        hp(c,f,remaining,type,right,top,k,0,false);
+    }
+    static void hp(DrawContext c,TextRenderer f,int remaining,EnergyType type,int right,int top,int k,double emphasis,boolean healing){
         String value=Integer.toString(remaining);int icon=11*k;
-        int x=right-(type==null?0:icon+2*k)-f.getWidth(label(value))*k,y=top+k;
-        text(c,f,value,x-k,y,INK,false,k);text(c,f,value,x+k,y,INK,false,k);
-        text(c,f,value,x,y-k,INK,false,k);text(c,f,value,x,y+k,INK,false,k);
-        text(c,f,value,x,y,PAPER,false,k);
+        var digits=label(value);
+        float digitScale=(float)(k*(1+.48*emphasis));
+        int x=right-(type==null?0:icon+2*k)-(int)Math.ceil(f.getWidth(digits)*digitScale);
+        int extra=(int)Math.round(4*k*emphasis);
+        round(c,x-4*k,top-k,right-x+6*k,13*k+extra,6*k,0xFF868D92);
+        round(c,x-3*k,top,right-x+4*k,11*k+extra,5*k,PAPER);
+        var matrices=c.getMatrices();matrices.push();matrices.translate(x,top+k,0);matrices.scale(digitScale,digitScale,1);
+        if(emphasis>.04){
+            int rim=fade(healing?0xFF6FE9A2:0xFFEC627D,emphasis);
+            c.drawText(f,digits,-1,0,rim,false);c.drawText(f,digits,1,0,rim,false);
+            c.drawText(f,digits,0,-1,rim,false);c.drawText(f,digits,0,1,rim,false);
+        }
+        c.drawText(f,digits,0,0,0xFF151719,false);matrices.pop();
         if(type!=null){
             BattleEffectMesh.ellipse(BattleEffects.mesh(c),right-icon*.5,top+icon*.5,icon*.5,icon*.5,PAPER);
             c.draw(); // Flush the GUI circle before the immediate texture draw.
@@ -181,6 +220,44 @@ final class BattleUi {
         if(active&&primary)round(c,r.x()+2*k,r.y()+2*k,r.width()-4*k,r.height()-4*k,Math.max(1,radius-2*k),0xFFCCF8F5);
         BattleUi.centeredText(c,f,f.trimToWidth(title,Math.max(1,r.width()/k-6)),r.x()+r.width()/2,
             r.y()+(r.height()-8*k)/2,active?INK:MUTED,false,k);
+    }
+    /** Metal-edged Live HUD; the shape shares the widget's unchanged click rectangle. */
+    static void livePanel(DrawContext c,Rect r,int rim,int fill){
+        cutPanel(c,r,rim);
+        cutPanel(c,new Rect(r.x()+1,r.y()+1,Math.max(1,r.width()-2),Math.max(1,r.height()-2)),fill);
+        c.draw(); // Finish the backing before immediate skin/icon textures are drawn.
+    }
+    private static void cutPanel(DrawContext c,Rect r,int color){
+        double x=r.x(),y=r.y(),right=r.right(),bottom=r.bottom(),cut=Math.max(1,Math.min(r.height()/4.,r.width()/5.));
+        var out=BattleEffects.mesh(c);
+        out.vertex(x+cut,y,color);out.vertex(x+cut,bottom,color);out.vertex(right-cut,bottom,color);out.vertex(right-cut,y,color);
+        out.vertex(x+cut,y,color);out.vertex(x,y+cut,color);out.vertex(x,bottom-cut,color);out.vertex(x+cut,bottom,color);
+        out.vertex(right-cut,y,color);out.vertex(right-cut,bottom,color);out.vertex(right,bottom-cut,color);out.vertex(right,y+cut,color);
+    }
+    /** Small layered cyan bloom, clipped to the button vicinity rather than the board. */
+    static void buttonGlow(DrawContext c,Rect r,double hover,double press,int k,boolean live){
+        double strength=Math.max(hover*.65,press);
+        if(strength<=0)return;
+        for(int layer=3;layer>=1;layer--){
+            int pad=layer*k;
+            int color=BattleEffects.alpha(layer==1&&press>0?0xFFE9FFFF:0xFF64F5EC,
+                strength*(layer==1?.45:layer==2?.16:.06));
+            var bounds=new Rect(r.x()-pad,r.y()-pad,r.width()+2*pad,r.height()+2*pad);
+            if(live)cutPanel(c,bounds,color);
+            else round(c,bounds.x(),bounds.y(),bounds.width(),bounds.height(),Math.min(r.height()/2,9*k)+pad,color);
+        }
+    }
+    static void liveButton(DrawContext c,TextRenderer f,String title,Rect r,boolean active,double hover,int k,boolean action){
+        livePanel(c,new Rect(r.x(),r.y()+2*k,r.width(),r.height()),0xFF161A20,0xFF181D26);
+        int rim=net.minecraft.util.math.ColorHelper.Argb.lerp((float)(active?Math.clamp(hover,0,1):0),0xFFA4ADB8,0xFF9DFBF2);
+        livePanel(c,r,rim,active?(action?0xFFF1F2F0:0xFF34383D):0xFF66696C);
+        fittedCenteredText(c,f,title,r.x()+r.width()/2,r.y()+(r.height()-8*k)/2,
+            r.width()-6*k,active?(action?0xFF35383C:0xFFF9FAFC):0xFFBFC2C6,k);
+    }
+    static void liveCount(DrawContext c,TextRenderer f,String value,int right,int bottom,int k){
+        int w=(f.getWidth(value)+10)*k,h=13*k;
+        livePanel(c,new Rect(right-w,bottom,w,h),0xFFB0BAC4,0xFF464B50);
+        BattleUi.centeredText(c,f,value,right-w/2,bottom+2*k,0xFFFFFFFF,true,k);
     }
     static void tooltip(DrawContext c,TextRenderer f,Text text,int x,int y){tooltip(c,f,List.of(text),x,y);}
     static void tooltip(DrawContext c,TextRenderer f,List<Text> text,int x,int y){

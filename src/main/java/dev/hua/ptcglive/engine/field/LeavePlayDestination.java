@@ -9,5 +9,5 @@ public enum LeavePlayDestination {
     DISCARD,
     HAND,
     /** Cards are returned together, then the affected player's deck is shuffled by the server. */
-    DECK_SHUFFLED
+    DECK_SHUFFLED, DECK_BOTTOM
 }

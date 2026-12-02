@@ -10,6 +10,7 @@ uniform vec4 Hue;
 uniform vec4 Material;
 // Outer corner radius, core opacity, white echo gain, gold emitted-light gain.
 uniform vec4 Finish;
+uniform float Stadium;
 out vec4 fragColor;
 float box(vec2 p,vec2 b){vec2 q=abs(p)-b+.025;return length(max(q,0.))+min(max(q.x,q.y),0.)-.025;}
 float outerBox(vec2 p,vec2 b){vec2 q=abs(p)-b+Finish.x;return length(max(q,0.))+min(max(q.x,q.y),0.)-Finish.x;}
@@ -25,6 +26,14 @@ void main(){
     float rim=exp(-pow(abs(d)/edgeWidth,2.))*Phase.y;
     float glow=exp(-pow(abs(d)/max(.15,edgeWidth*1.35),2.))*Phase.y*.80;
     float echo=exp(-pow(abs(outer)/max(.001,Contour.z),2.))*Echo.x*.70*Material.z;
+    if(Stadium>.5){
+        // The late green light spreads beyond the printed edge while its white outline fades.
+        float spread=smoothstep(1.048,1.10,Phase.w);
+        float drift=.018*sin(p.x*10.+Phase.w*4.)*sin(p.y*9.-Phase.w*5.);
+        float greenGain=mix(.56,.14,smoothstep(1.125,1.25,Phase.w));
+        glow+=exp(-pow((d-drift)/.26,2.))*spread*(Phase.y*greenGain+Echo.x*.08);
+        echo=exp(-pow(outer/max(.03,Contour.z*1.55),2.))*Echo.x*.60;
+    }
     float sparks=0.,moteGlow=0.,streaks=0.;
     for(int i=0;i<18;i++){
         if(float(i)>=4.+(8.+6.*Material.x)*Echo.w)break;
@@ -50,7 +59,7 @@ void main(){
         }
     }
     float white=1.-(1.-clamp(core*Finish.y,0.,1.))*(1.-clamp(rim*1.1,0.,1.));
-    float echoWhite=exp(-pow(abs(outer)/max(.008,Contour.z*.7),2.))*Echo.x*Finish.z*Material.x;
+    float echoWhite=exp(-pow(abs(outer)/max(.008,Contour.z*.7),2.))*Echo.x*Finish.z*Material.x*(1.-.68*Stadium);
     white=1.-(1.-white)*(1.-clamp(echoWhite,0.,1.));
     // Colored scattering retains the outer frame on pale mats; only glints emit extra light.
     float colored=clamp(glow*.65*Material.y+echo+moteGlow*.5,0.,mix(.65,.92,Material.x))*(1.-white);

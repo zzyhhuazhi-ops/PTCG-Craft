@@ -17,22 +17,31 @@ final class BattleCardPanel {
     final long revision;
     final List<Row> rows;
     private final PokemonView pokemon;
-    private final long opened = System.nanoTime();
+    private final LongSupplier clock;
+    private final long opened;
     private long closed;
     private double closeFrom;
+    private double closeControlsFrom;
     private int page;
     private BattleCardPanelLayout layout;
     BattleCardPanel(MatchRegionModel.Card card, PokemonView pokemon, long revision, List<Row> rows) {
-        this.card = card; this.pokemon = pokemon; this.revision = revision; this.rows = rows;
+        this(card,pokemon,revision,rows,System::nanoTime);
+    }
+    BattleCardPanel(MatchRegionModel.Card card, PokemonView pokemon, long revision, List<Row> rows,LongSupplier clock) {
+        this.card = card; this.pokemon = pokemon; this.revision = revision; this.rows = rows;this.clock=clock;opened=clock.getAsLong();
     }
     private double progress() {
-        return closed == 0 ? BattleMotion.out((System.nanoTime() - opened) / 240_000_000.0)
-            : closeFrom * (1 - BattleMotion.smooth((System.nanoTime() - closed) / 180_000_000.0));
+        return closed == 0 ? CardInspectionMotion.cardOpening((clock.getAsLong() - opened) / 1e6)
+            : CardInspectionMotion.cardClosing(closeFrom,(clock.getAsLong() - closed) / 1e6);
     }
-    void close() { if (closed == 0) { closeFrom = progress(); closed = System.nanoTime(); } }
+    private double controlsProgress(){
+        return closed==0?CardInspectionMotion.controlsOpening((clock.getAsLong()-opened)/1e6)
+            :CardInspectionMotion.controlsClosing(closeControlsFrom,(clock.getAsLong()-closed)/1e6);
+    }
+    void close() { if (closed == 0) { closeFrom = progress(); closeControlsFrom=controlsProgress(); closed = clock.getAsLong(); } }
     boolean closing() { return closed != 0; }
     boolean finished() { return closing() && progress() <= 0; }
-    boolean animating() { return closed==0 ? System.nanoTime()-opened<240_000_000L : !finished(); }
+    boolean animating() { return closed==0 ? !CardInspectionMotion.ready((clock.getAsLong()-opened)/1e6) : !finished(); }
     void resize(int width, int height) { layout = BattleCardPanelLayout.of(width, height, rows.size(), page); page = layout.page(); }
     void resize(int width,int height,boolean centered){layout=centered?BattleCardPanelLayout.centered(width,height,rows.size(),page):BattleCardPanelLayout.of(width,height,rows.size(),page);page=layout.page();}
     void turn(int delta) { page = Math.clamp(page + delta, 0, layout.pages() - 1); }
@@ -42,7 +51,7 @@ final class BattleCardPanel {
         for (int i = layout.first(); i < layout.end(); i++) {
             Row row = rows.get(i);
             var button = new FocusButton(layout.row(i), row.title(), row, b -> {
-                if (!closing() && progress() >= .98 && row.enabled()) submit.accept(row.option().index());
+                if (!closing() && !animating() && row.enabled()) submit.accept(row.option().index());
             });
             button.active = row.enabled();
             buttons.add(button);
@@ -59,27 +68,30 @@ final class BattleCardPanel {
     }
     void draw(DrawContext c, CardBoxArtCache artwork, Rect origin, int width, int height, PocketTableCamera camera, PocketTableCamera.Pose pose) {
         double p = progress(); int k = layout.scale(); var font = MinecraftClient.getInstance().textRenderer;
-        c.fill(0, 0, width, height, fade(0xA6102033, p));
+        c.fill(0, 0, width, height, fade(0x78080C12, p));
         Rect target = layout.card();
         int x = mix(origin.x(), target.x(), p), y = mix(origin.y(), target.y(), p),
             w = mix(origin.width(), target.width(), p), h = mix(origin.height(), target.height(), p);
-        if(camera!=null&&pose!=null)PocketTableRenderer.inspect(c,camera,pose,artwork.get(card.definitionId()),target,p);
+        var face=artwork.get(card.definitionId());
+        BattleUi.round(c,x-2*k,y+6*k,w+4*k,h,10*k,fade(0x50000000,p));
+        if(camera!=null&&pose!=null)PocketTableRenderer.inspect(c,camera,pose,face,target,p);
         else {
-        BattleSceneEffects.focus(c,x,y,w,h,BattleSceneEffects.CYAN,System.nanoTime()/1e9);
-        BattleUi.round(c,x-2*k,y-2*k,w+4*k,h+4*k,7*k,0xFFF4FDFF);
-        CardPainter.slotCard(c,font,artwork.get(card.definitionId()),card.nameZh(),x,y,w,h);
+        BattleSceneEffects.cardFocus(c,x,y,w,h,BattleSceneEffects.CYAN,System.nanoTime()/1e9,p);
+        if(face!=null)c.drawTexture(face.texture(),x,y,0,0,w,h,w,h);
+        else CardPainter.slotCard(c,font,null,card.nameZh(),x,y,w,h);
         }
         c.draw();
-        c.getMatrices().push(); c.getMatrices().translate(0, (1-p)*14*k, 1);
+        double controls=controlsProgress();
+        c.getMatrices().push(); c.getMatrices().translate(0, (1-controls)*10*k, 1);
         var a = layout.panel();
-        BattleUi.round(c,a.x()-2*k,a.y()+4*k,a.width()+4*k,a.height(),13*k,fade(0x60102640,p));
-        BattleUi.round(c,a.x(),a.y(),a.width(),a.height(),12*k,fade(0xFFF5FBFE,p));
-        if (p > .3) {
-            BattleUi.text(c,font,font.trimToWidth(card.nameZh(),(a.width()-24*k)/k),a.x()+12*k,a.y()+10*k,0xFF213A51,false,k);
+        BattleUi.round(c,a.x(),a.y()+2*k,a.width(),41*k,10*k,fade(0x50102640,controls));
+        BattleUi.round(c,a.x(),a.y(),a.width(),41*k,10*k,fade(0xF4F5FBFE,controls));
+        if (controls > .05) {
+            BattleUi.text(c,font,font.trimToWidth(card.nameZh(),(a.width()-24*k)/k),a.x()+12*k,a.y()+8*k,fade(0xFF213A51,controls),false,k);
             String status = pokemon == null ? "公开卡牌" : "附能 " + pokemon.attachedEnergyCardIds().size();
             if(layout.pages()>1)status+="    "+(page+1)+"/"+layout.pages();
-            BattleUi.text(c,font,status,a.x()+12*k,a.y()+25*k,0xFF536B7C,false,k);
-            if (pokemon != null) {
+            BattleUi.text(c,font,status,a.x()+12*k,a.y()+25*k,fade(0xFF536B7C,controls),false,k);
+            if (pokemon != null && controls>=.98) {
                 int remaining=Math.max(0,pokemon.hitPoints()-pokemon.damage());
                 BattleUi.hp(c,font,remaining,pokemon.pokemonType(),a.right()-12*k,a.y()+24*k,k);
             }
@@ -94,24 +106,25 @@ final class BattleCardPanel {
         FocusButton(Rect r,String title,Row row,PressAction action) {
             super(r.x(),r.y(),r.width(),r.height(),Text.literal(title),action,DEFAULT_NARRATION_SUPPLIER);this.row=row;
         }
-        @Override public void onPress() { if(!closing()&&progress()>=.98)super.onPress(); }
+        @Override public void onPress() { if(active&&!closing()&&!animating())super.onPress(); }
         @Override protected void renderWidget(DrawContext c,int mx,int my,float delta) {
-            int k=layout.scale(); double p=progress(); if(p<.05)return;
+            int k=layout.scale(); double p=controlsProgress(); if(p<.05)return;
             long now=System.nanoTime();
             double hover=focus.sample(isSelected(),now);
             var font=MinecraftClient.getInstance().textRenderer; int x=getX(),y=getY(),w=getWidth(),h=getHeight();
-            c.getMatrices().push();c.getMatrices().translate(0,(1-p)*14*k-(active?hover*k:0),2);
-            int tint=row!=null&&row.attack()&&pokemon!=null?BattleEffects.color(pokemon.pokemonType()):0xFF9AE9DF;
+            c.getMatrices().push();c.getMatrices().translate(0,(1-p)*10*k-(active?hover*k:0),2);
+            boolean enabled=row==null||row.enabled();
+            int tint=0xFFF4E45A;
             if(active&&hover>0)BattleUi.round(c,x-2*k,y-2*k,w+4*k,h+4*k,10*k,fade(0xFF69E4EB,.55*p*hover));
             BattleUi.round(c,x,y+2*k,w,h,9*k,fade(0xFFB5C9D4,.7*p));
-            BattleUi.round(c,x,y,w,h,9*k,fade(active?0xFFFFFFFF:0xFFE4EAEE,p));
-            if(row!=null&&row.attack())BattleUi.round(c,x+2*k,y+2*k,w-4*k,h-4*k,7*k,fade(active?tint:0xFFD9E0E5,.85*p));
-            else if(row!=null&&active){
+            BattleUi.round(c,x,y,w,h,9*k,fade(enabled?0xFFFFFFFF:0xFFE4EAEE,p));
+            if(row!=null&&row.attack())BattleUi.round(c,x+2*k,y+2*k,w-4*k,h-4*k,7*k,fade(enabled?tint:0xFFD9E0E5,.95*p));
+            else if(row!=null&&enabled){
                 BattleUi.round(c,x,y,w,h,9*k,fade(0xFF9AE9DF,p));
                 BattleUi.round(c,x+2*k,y+2*k,w-4*k,h-4*k,7*k,fade(0xFFFFFFFF,p));
             }
-            if(p>.35) {
-                int ink=active?0xFF20364A:0xFF627783;
+            if(p>.05) {
+                int ink=fade(enabled?0xFF20364A:0xFF627783,p);
                 if(row==null)BattleUi.centeredText(c,font,getMessage().getString(),x+w/2,y+(h-8*k)/2,ink,false,k);
                 else {
                     int numberWidth=row.damage().isBlank()?0:font.getWidth(row.damage())+10;
@@ -124,7 +137,7 @@ final class BattleCardPanel {
                 }
             }
             c.getMatrices().pop();
-            if(row!=null&&focus.tooltipReady(now))
+            if(row!=null&&!animating()&&focus.tooltipReady(now))
                 BattleUi.tooltip(c,font,Text.literal(row.tooltip()),mx,my);
         }
     }

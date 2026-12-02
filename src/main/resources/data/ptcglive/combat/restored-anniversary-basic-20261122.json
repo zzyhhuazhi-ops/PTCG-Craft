@@ -1,0 +1,1619 @@
+{
+  "schemaVersion": 1,
+  "dataVersion": "2026-11-22",
+  "cards": [
+    {
+      "id": "me5-5c_en_001",
+      "kind": "POKEMON",
+      "hitPoints": 40,
+      "retreatCost": 1,
+      "evolvesFromDefinitionId": null,
+      "weakness": {
+        "type": "FIGHTING",
+        "multiplier": 2
+      },
+      "resistance": null,
+      "prizeCards": 1,
+      "pokemonName": "Pikachu",
+      "pokemonType": "LIGHTNING",
+      "attacks": [
+        {
+          "id": "gnaw",
+          "nameZh": "啃咬",
+          "energyCost": {
+            "COLORLESS": 1
+          },
+          "baseDamage": 10,
+          "damageType": "LIGHTNING",
+          "effectSupport": "SUPPORTED"
+        },
+        {
+          "id": "thunder-jolt",
+          "nameZh": "电力攻击",
+          "energyCost": {
+            "LIGHTNING": 1,
+            "COLORLESS": 1
+          },
+          "baseDamage": 30,
+          "damageType": "LIGHTNING",
+          "effectSupport": "SUPPORTED",
+          "triggers": [
+            {
+              "trigger": "AFTER_ATTACK",
+              "effects": [
+                {
+                  "type": "coin_flip",
+                  "flips": 1,
+                  "tails": [
+                    {
+                      "type": "self_damage",
+                      "target": "SELF",
+                      "amount": 10
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "me5-5c_en_004",
+      "kind": "POKEMON",
+      "hitPoints": 50,
+      "retreatCost": 1,
+      "evolvesFromDefinitionId": null,
+      "weakness": {
+        "type": "FIGHTING",
+        "multiplier": 2
+      },
+      "resistance": {
+        "type": "PSYCHIC",
+        "amount": 30
+      },
+      "prizeCards": 1,
+      "pokemonName": "Erika's Jigglypuff",
+      "pokemonType": "COLORLESS",
+      "attacks": [
+        {
+          "id": "group-therapy",
+          "nameZh": "一同回复",
+          "energyCost": {
+            "COLORLESS": 1
+          },
+          "baseDamage": 0,
+          "damageType": "COLORLESS",
+          "effectSupport": "SUPPORTED",
+          "triggers": [
+            {
+              "trigger": "AFTER_ATTACK",
+              "effects": [
+                {
+                  "type": "heal",
+                  "target": "ALL_OWN_POKEMON",
+                  "amount": 10
+                },
+                {
+                  "type": "heal",
+                  "target": "ALL_OPPONENT_POKEMON",
+                  "amount": 10
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "pulled-punch",
+          "nameZh": "温和之拳",
+          "energyCost": {
+            "COLORLESS": 2
+          },
+          "baseDamage": 10,
+          "damageType": "COLORLESS",
+          "effectSupport": "SUPPORTED",
+          "effects": [
+            {
+              "type": "conditional",
+              "conditions": [
+                {
+                  "type": "DAMAGE_COUNTER_COUNT",
+                  "target": "OPPONENT_ACTIVE",
+                  "comparison": "==",
+                  "value": 0
+                }
+              ],
+              "effects": [
+                {
+                  "type": "damage",
+                  "target": "OPPONENT_ACTIVE",
+                  "amount": 30
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "me5-5c_en_005",
+      "kind": "POKEMON",
+      "hitPoints": 60,
+      "retreatCost": 0,
+      "evolvesFromDefinitionId": null,
+      "weakness": null,
+      "resistance": {
+        "type": "PSYCHIC",
+        "amount": 30
+      },
+      "prizeCards": 1,
+      "pokemonName": "Sneasel",
+      "pokemonType": "DARKNESS",
+      "attacks": [
+        {
+          "id": "fury-swipes",
+          "nameZh": "乱抓",
+          "energyCost": {
+            "COLORLESS": 1
+          },
+          "baseDamage": 0,
+          "damageType": "DARKNESS",
+          "effectSupport": "SUPPORTED",
+          "coinDamage": {
+            "flips": 3,
+            "perHeads": 10
+          }
+        },
+        {
+          "id": "beat-up",
+          "nameZh": "围攻",
+          "energyCost": {
+            "DARKNESS": 2
+          },
+          "baseDamage": 0,
+          "damageType": "DARKNESS",
+          "effectSupport": "SUPPORTED",
+          "effects": [
+            {
+              "type": "coin_flip",
+              "flips": 1,
+              "flips_from": "BENCH_COUNT",
+              "flips_target": "SELF",
+              "effects": [
+                {
+                  "type": "repeat_per_heads",
+                  "effects": [
+                    {
+                      "type": "damage",
+                      "target": "OPPONENT_ACTIVE",
+                      "amount": 20
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "me5-5c_en_023",
+      "kind": "POKEMON",
+      "hitPoints": 250,
+      "retreatCost": 3,
+      "evolvesFromDefinitionId": "me5-5_en_079",
+      "weakness": {
+        "type": "FIRE",
+        "multiplier": 2
+      },
+      "resistance": {
+        "type": "PSYCHIC",
+        "amount": 20
+      },
+      "prizeCards": 2,
+      "pokemonName": "Solgaleo-GX",
+      "evolvesFromName": "Cosmoem",
+      "pokemonType": "METAL",
+      "attacks": [
+        {
+          "id": "sunsteel-strike",
+          "nameZh": "流星闪冲",
+          "energyCost": {
+            "METAL": 2,
+            "COLORLESS": 1
+          },
+          "baseDamage": 230,
+          "damageType": "METAL",
+          "effectSupport": "SUPPORTED",
+          "discardAllAttachedEnergyAfterAttack": true
+        },
+        {
+          "id": "sol-burst-gx",
+          "nameZh": "日神爆诞GX",
+          "energyCost": {
+            "METAL": 1
+          },
+          "baseDamage": 0,
+          "damageType": "METAL",
+          "effectSupport": "SUPPORTED",
+          "triggers": [
+            {
+              "trigger": "AFTER_ATTACK",
+              "effects": [
+                {
+                  "type": "attach_energy",
+                  "source": "DECK",
+                  "target": "SELECT_OWN_POKEMON",
+                  "target_scope": "OWN_FIELD",
+                  "amount": 5,
+                  "minimum": 0,
+                  "basic_energy_only": false,
+                  "distribution": "ANY"
+                }
+              ]
+            }
+          ],
+          "usageLimit": {
+            "group": "gx-attack",
+            "period": "GAME"
+          }
+        }
+      ],
+      "abilities": [
+        {
+          "id": "ultra-road",
+          "nameZh": "究极之路",
+          "kind": "ACTIVATED_ONCE_PER_TURN",
+          "effects": [
+            {
+              "type": "switch",
+              "target": "SELECT_OWN_POKEMON"
+            }
+          ],
+          "effectSupport": "SUPPORTED"
+        }
+      ]
+    },
+    {
+      "id": "me5-5c_en_028",
+      "kind": "POKEMON",
+      "hitPoints": 310,
+      "retreatCost": 0,
+      "evolvesFromDefinitionId": "swsh12-5_en_060",
+      "weakness": {
+        "type": "DARKNESS",
+        "multiplier": 2
+      },
+      "resistance": {
+        "type": "FIGHTING",
+        "amount": 30
+      },
+      "prizeCards": 3,
+      "pokemonName": "Mew VMAX",
+      "evolvesFromName": "Mew V",
+      "pokemonType": "PSYCHIC",
+      "attacks": [
+        {
+          "id": "cross-fusion-strike",
+          "nameZh": "交错汇流",
+          "energyCost": {
+            "COLORLESS": 2
+          },
+          "baseDamage": 0,
+          "damageType": "PSYCHIC",
+          "effectSupport": "SUPPORTED",
+          "effects": [
+            {
+              "type": "copy_attack",
+              "target": "OWN_BENCH",
+              "cost_policy": "DECLARED_ATTACK",
+              "source_family": "FUSION_STRIKE"
+            }
+          ]
+        },
+        {
+          "id": "max-miracle",
+          "nameZh": "极巨奇迹",
+          "energyCost": {
+            "PSYCHIC": 2
+          },
+          "baseDamage": 130,
+          "damageType": "PSYCHIC",
+          "effectSupport": "SUPPORTED",
+          "ignoresActiveDefenderDamageEffects": true
+        }
+      ]
+    },
+    {
+      "id": "me5-5c_en_021",
+      "kind": "POKEMON",
+      "hitPoints": 210,
+      "retreatCost": 2,
+      "evolvesFromDefinitionId": "xy11_en_078",
+      "weakness": {
+        "type": "METAL",
+        "multiplier": 2
+      },
+      "resistance": {
+        "type": "DARKNESS",
+        "amount": 20
+      },
+      "prizeCards": 2,
+      "printedRules": "EVOLUTION_ENDS_TURN",
+      "pokemonName": "M Gardevoir-EX",
+      "evolvesFromName": "Gardevoir-EX",
+      "pokemonType": "FAIRY",
+      "attacks": [
+        {
+          "id": "brilliant-arrow",
+          "nameZh": "晶灿之矢",
+          "energyCost": {
+            "FAIRY": 1,
+            "COLORLESS": 2
+          },
+          "baseDamage": 0,
+          "damageType": "FAIRY",
+          "effectSupport": "SUPPORTED",
+          "effects": [
+            {
+              "type": "damage_per_energy",
+              "target": "ALL_OWN_POKEMON",
+              "energy_type": "FAIRY",
+              "count_mode": "UNITS",
+              "amount": 30
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "me5-5c_en_019",
+      "kind": "POKEMON",
+      "hitPoints": 170,
+      "retreatCost": 1,
+      "evolvesFromDefinitionId": null,
+      "weakness": {
+        "type": "DRAGON",
+        "multiplier": 2
+      },
+      "resistance": null,
+      "prizeCards": 2,
+      "pokemonName": "Rayquaza-EX",
+      "pokemonType": "DRAGON",
+      "attacks": [
+        {
+          "id": "celestial-roar",
+          "nameZh": "天之呐喊",
+          "energyCost": {
+            "COLORLESS": 1
+          },
+          "baseDamage": 0,
+          "damageType": "DRAGON",
+          "effectSupport": "SUPPORTED",
+          "triggers": [
+            {
+              "trigger": "AFTER_ATTACK",
+              "effects": [
+                {
+                  "type": "discard_top_attach_energy",
+                  "target": "SELF",
+                  "top_count": 3,
+                  "card_category": "ENERGY"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "dragon-burst",
+          "nameZh": "巨龙爆破",
+          "energyCost": {
+            "FIRE": 1,
+            "LIGHTNING": 1
+          },
+          "baseDamage": 0,
+          "damageType": "DRAGON",
+          "effectSupport": "SUPPORTED",
+          "triggers": [
+            {
+              "trigger": "BEFORE_ATTACK",
+              "effects": [
+                {
+                  "type": "choice",
+                  "effects": [
+                    {
+                      "type": "discard_energy",
+                      "target": "SELF",
+                      "all": true,
+                      "card_kind": "BASIC",
+                      "energy_type": "FIRE",
+                      "bind": "dragon-burst"
+                    },
+                    {
+                      "type": "discard_energy",
+                      "target": "SELF",
+                      "all": true,
+                      "card_kind": "BASIC",
+                      "energy_type": "LIGHTNING",
+                      "bind": "dragon-burst"
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "effects": [
+            {
+              "type": "damage_per_bound",
+              "target": "OPPONENT_ACTIVE",
+              "amount": 60,
+              "bind": "dragon-burst"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "me5-5c_en_026",
+      "kind": "POKEMON",
+      "hitPoints": 220,
+      "retreatCost": 2,
+      "evolvesFromDefinitionId": null,
+      "weakness": {
+        "type": "FIRE",
+        "multiplier": 2
+      },
+      "resistance": {
+        "type": "GRASS",
+        "amount": 30
+      },
+      "prizeCards": 2,
+      "pokemonName": "Zacian V",
+      "pokemonType": "METAL",
+      "attacks": [
+        {
+          "id": "brave-blade",
+          "nameZh": "英勇之剑",
+          "energyCost": {
+            "METAL": 3
+          },
+          "baseDamage": 230,
+          "damageType": "METAL",
+          "effectSupport": "SUPPORTED",
+          "triggers": [
+            {
+              "trigger": "AFTER_ATTACK",
+              "effects": [
+                {
+                  "type": "prevent_attack",
+                  "target": "SELF",
+                  "duration": "SOURCE_NEXT_TURN_END"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "abilities": [
+        {
+          "id": "intrepid-sword",
+          "nameZh": "不挠之剑",
+          "kind": "ACTIVATED_ONCE_PER_TURN",
+          "endsTurn": true,
+          "effectSupport": "SUPPORTED",
+          "effects": [
+            {
+              "type": "attach_energy",
+              "target": "SELF",
+              "source": "DECK",
+              "amount": 3,
+              "minimum": 0,
+              "top_count": 3,
+              "remainder": "HAND",
+              "basic_energy_only": true,
+              "energy_type": "METAL",
+              "target_scope": "OWN_FIELD"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "me5-5c_en_020",
+      "kind": "POKEMON",
+      "hitPoints": 170,
+      "retreatCost": 1,
+      "evolvesFromDefinitionId": null,
+      "weakness": {
+        "type": "FIRE",
+        "multiplier": 2
+      },
+      "resistance": null,
+      "prizeCards": 2,
+      "pokemonName": "Genesect-EX",
+      "pokemonType": "GRASS",
+      "attacks": [
+        {
+          "id": "megalo-cannon",
+          "nameZh": "巨大加农",
+          "energyCost": {
+            "GRASS": 2,
+            "COLORLESS": 1
+          },
+          "baseDamage": 100,
+          "damageType": "GRASS",
+          "effectSupport": "SUPPORTED",
+          "triggers": [
+            {
+              "trigger": "AFTER_ATTACK",
+              "effects": [
+                {
+                  "type": "bench_damage",
+                  "amount": 20,
+                  "target": "SELECT_OPPONENT_POKEMON"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "abilities": [
+        {
+          "id": "red-signal",
+          "nameZh": "红色信号",
+          "kind": "TRIGGERED",
+          "effectSupport": "SUPPORTED",
+          "eventPolicy": {
+            "trigger": "ON_ENERGY_ATTACHED",
+            "target": "SELF",
+            "source": "HAND",
+            "cause": "ANY",
+            "optional": true,
+            "usage": "NONE",
+            "ownHandOnly": true,
+            "energyDefinitionIds": [
+              "bw8_en_127",
+              "bw9_en_106",
+              "bw10_en_091"
+            ]
+          },
+          "effects": [
+            {
+              "type": "gust",
+              "target": "SELECT_OPPONENT_POKEMON"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "me5-5c_en_003",
+      "kind": "TRAINER",
+      "trainerCategory": "ITEM",
+      "effects": [
+        {
+          "type": "discard",
+          "target": "HAND",
+          "amount": 2,
+          "minimum": 2,
+          "as_cost": true
+        },
+        {
+          "type": "turn_attack_bonus",
+          "target": "SELF",
+          "amount": 20,
+          "name_contains": "Misty",
+          "after_weakness_resistance": true
+        }
+      ]
+    },
+    {
+      "id": "me5-5c_en_006",
+      "kind": "POKEMON",
+      "hitPoints": 50,
+      "retreatCost": 1,
+      "evolvesFromDefinitionId": null,
+      "weakness": {
+        "type": "FIRE",
+        "multiplier": 2
+      },
+      "resistance": null,
+      "prizeCards": 1,
+      "pokemonName": "Shining Celebi",
+      "pokemonType": "GRASS",
+      "attacks": [
+        {
+          "id": "healing-water",
+          "nameZh": "治愈之水",
+          "energyCost": {
+            "WATER": 1
+          },
+          "baseDamage": 0,
+          "damageType": "GRASS",
+          "effectSupport": "SUPPORTED",
+          "triggers": [
+            {
+              "trigger": "AFTER_ATTACK",
+              "effects": [
+                {
+                  "type": "select_pokemon",
+                  "target": "SELECT_OWN_POKEMON",
+                  "position": "BENCH",
+                  "effects": [
+                    {
+                      "type": "heal",
+                      "target": "CHOSEN_POKEMON",
+                      "amount": 10,
+                      "per_source_energy_card": "WATER"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "miracle-leaf",
+          "nameZh": "奇迹绿叶",
+          "energyCost": {
+            "GRASS": 1,
+            "PSYCHIC": 1
+          },
+          "baseDamage": 10,
+          "damageType": "GRASS",
+          "effectSupport": "SUPPORTED",
+          "triggers": [
+            {
+              "trigger": "AFTER_ATTACK",
+              "effects": [
+                {
+                  "type": "coin_flip",
+                  "flips": 0,
+                  "flips_from": "ENERGY_COUNT",
+                  "flips_target": "OPPONENT_ACTIVE",
+                  "count_mode": "UNITS",
+                  "heads": [
+                    {
+                      "type": "choice",
+                      "effects": [
+                        {
+                          "type": "sleep",
+                          "target": "OPPONENT_ACTIVE"
+                        },
+                        {
+                          "type": "confuse",
+                          "target": "OPPONENT_ACTIVE"
+                        },
+                        {
+                          "type": "poison",
+                          "target": "OPPONENT_ACTIVE"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "me5-5c_en_007",
+      "kind": "POKEMON",
+      "hitPoints": 80,
+      "retreatCost": 3,
+      "evolvesFromDefinitionId": null,
+      "weakness": {
+        "type": "PSYCHIC",
+        "multiplier": 2
+      },
+      "resistance": null,
+      "prizeCards": 1,
+      "pokemonName": "Lugia",
+      "pokemonType": "COLORLESS",
+      "attacks": [
+        {
+          "id": "psychic",
+          "nameZh": "精神强念",
+          "energyCost": {
+            "FIRE": 1,
+            "PSYCHIC": 1
+          },
+          "baseDamage": 0,
+          "damageType": "COLORLESS",
+          "effectSupport": "SUPPORTED",
+          "effects": [
+            {
+              "type": "damage_per_energy",
+              "target": "OPPONENT_ACTIVE",
+              "count_mode": "CARDS",
+              "amount": 10
+            }
+          ]
+        },
+        {
+          "id": "steam-blast",
+          "nameZh": "蒸汽爆破",
+          "energyCost": {
+            "FIRE": 1,
+            "WATER": 2,
+            "COLORLESS": 1
+          },
+          "baseDamage": 50,
+          "damageType": "COLORLESS",
+          "effectSupport": "SUPPORTED",
+          "triggers": [
+            {
+              "trigger": "AFTER_ATTACK",
+              "effects": [
+                {
+                  "type": "discard_energy",
+                  "target": "SELF",
+                  "amount": 1,
+                  "minimum": 1
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "abilities": [
+        {
+          "id": "crystal-type",
+          "nameZh": "水晶属性",
+          "kind": "PASSIVE",
+          "effectSupport": "SUPPORTED",
+          "effects": [
+            {
+              "type": "pokemon_type_override",
+              "target": "SELF",
+              "hand_basic_energy_types": "FIRE|WATER|PSYCHIC"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "me5-5c_en_008",
+      "kind": "POKEMON",
+      "hitPoints": 70,
+      "retreatCost": 1,
+      "evolvesFromDefinitionId": "bw7_en_113",
+      "weakness": {
+        "type": "FIGHTING",
+        "multiplier": 2
+      },
+      "resistance": null,
+      "prizeCards": 1,
+      "pokemonName": "Delcatty",
+      "evolvesFromName": "Skitty",
+      "pokemonType": "COLORLESS",
+      "attacks": [
+        {
+          "id": "max-energy-source",
+          "nameZh": "能量弹MAX",
+          "energyCost": {
+            "COLORLESS": 1
+          },
+          "baseDamage": 0,
+          "damageType": "COLORLESS",
+          "effectSupport": "SUPPORTED",
+          "effects": [
+            {
+              "type": "damage_per_energy",
+              "target": "OWN_ACTIVE",
+              "amount": 10,
+              "count_mode": "UNITS"
+            }
+          ]
+        }
+      ],
+      "abilities": [
+        {
+          "id": "energy-draw",
+          "nameZh": "能量抽取",
+          "kind": "ACTIVATED_ONCE_PER_TURN",
+          "effectSupport": "SUPPORTED",
+          "triggers": [
+            {
+              "trigger": "ONCE_PER_TURN",
+              "conditions": [
+                {
+                  "type": "NOT",
+                  "children": [
+                    {
+                      "type": "HAS_STATUS",
+                      "target": "SELF",
+                      "status": "ANY"
+                    }
+                  ]
+                }
+              ],
+              "effects": [
+                {
+                  "type": "discard",
+                  "target": "HAND",
+                  "amount": 1,
+                  "minimum": 1,
+                  "as_cost": true,
+                  "card_category": "ENERGY"
+                },
+                {
+                  "type": "draw",
+                  "target": "SELF",
+                  "amount": 3,
+                  "up_to": true
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "me5-5c_en_009",
+      "kind": "POKEMON",
+      "hitPoints": 120,
+      "retreatCost": 2,
+      "evolvesFromDefinitionId": null,
+      "weakness": {
+        "type": "FIGHTING",
+        "multiplier": 2
+      },
+      "resistance": {
+        "type": "PSYCHIC",
+        "amount": 30
+      },
+      "prizeCards": 1,
+      "pokemonName": "Dark Tyranitar",
+      "pokemonType": "DARKNESS",
+      "attacks": [
+        {
+          "id": "grind",
+          "nameZh": "压碎",
+          "energyCost": {
+            "COLORLESS": 1
+          },
+          "baseDamage": 10,
+          "damageType": "DARKNESS",
+          "effectSupport": "SUPPORTED",
+          "effects": [
+            {
+              "type": "damage_per_energy",
+              "target": "SELF",
+              "amount": 10,
+              "count_mode": "UNITS"
+            }
+          ]
+        },
+        {
+          "id": "spinning-tail",
+          "nameZh": "旋转之尾",
+          "energyCost": {
+            "DARKNESS": 1,
+            "COLORLESS": 2
+          },
+          "baseDamage": 20,
+          "damageType": "DARKNESS",
+          "effectSupport": "SUPPORTED",
+          "damageTarget": "ALL_OPPONENT_POKEMON"
+        },
+        {
+          "id": "bite-off",
+          "nameZh": "撕咬",
+          "energyCost": {
+            "DARKNESS": 2,
+            "COLORLESS": 3
+          },
+          "baseDamage": 70,
+          "damageType": "DARKNESS",
+          "effectSupport": "SUPPORTED",
+          "effects": [
+            {
+              "type": "conditional",
+              "conditions": [
+                {
+                  "type": "IS_EX",
+                  "target": "OPPONENT_ACTIVE"
+                }
+              ],
+              "effects": [
+                {
+                  "type": "damage",
+                  "target": "OPPONENT_ACTIVE",
+                  "amount": 50
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "evolvesFromName": "Dark Pupitar",
+      "stageTwoBaseName": "Larvitar"
+    },
+    {
+      "id": "me5-5c_en_010",
+      "kind": "POKEMON",
+      "hitPoints": 120,
+      "retreatCost": 1,
+      "evolvesFromDefinitionId": "sv5_en_001",
+      "weakness": {
+        "type": "FIRE",
+        "multiplier": 2
+      },
+      "resistance": {
+        "type": "GRASS",
+        "amount": 30
+      },
+      "prizeCards": 2,
+      "pokemonName": "Scizor ex",
+      "pokemonType": "METAL",
+      "attacks": [
+        {
+          "id": "steel-wing",
+          "nameZh": "钢翼",
+          "energyCost": {
+            "METAL": 1,
+            "COLORLESS": 1
+          },
+          "baseDamage": 40,
+          "damageType": "METAL",
+          "effectSupport": "SUPPORTED",
+          "damageReductionFromOpponentNextTurn": 20
+        },
+        {
+          "id": "cross-cut",
+          "nameZh": "挥落",
+          "energyCost": {
+            "COLORLESS": 3
+          },
+          "baseDamage": 50,
+          "damageType": "METAL",
+          "effectSupport": "SUPPORTED",
+          "effects": [
+            {
+              "type": "conditional",
+              "conditions": [
+                {
+                  "type": "IS_EVOLVED",
+                  "target": "OPPONENT_ACTIVE"
+                }
+              ],
+              "effects": [
+                {
+                  "type": "damage",
+                  "target": "OPPONENT_ACTIVE",
+                  "amount": 30
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "abilities": [
+        {
+          "id": "danger-perception",
+          "nameZh": "警戒色",
+          "kind": "PASSIVE",
+          "effectSupport": "SUPPORTED",
+          "effects": [
+            {
+              "type": "attack_damage_modifier",
+              "target": "SELF",
+              "amount": 40,
+              "direction": "DEALT",
+              "opponent_active_only": true,
+              "conditions": [
+                {
+                  "type": "HP_BELOW",
+                  "target": "SELF",
+                  "value": 61
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "evolvesFromName": "Scyther or Scyther ex"
+    },
+    {
+      "id": "me5-5c_en_011",
+      "kind": "POKEMON",
+      "hitPoints": 100,
+      "retreatCost": 3,
+      "evolvesFromDefinitionId": "bw9_en_051",
+      "weakness": {
+        "type": "FIRE",
+        "multiplier": 2
+      },
+      "resistance": {
+        "type": "GRASS",
+        "amount": 30
+      },
+      "prizeCards": 1,
+      "pokemonName": "Metagross",
+      "evolvesFromName": "Metang",
+      "attacks": [
+        {
+          "id": "crush-and-burn",
+          "nameZh": "粉碎燃烧",
+          "energyCost": {
+            "LIGHTNING": 1,
+            "METAL": 1
+          },
+          "baseDamage": 30,
+          "effectSupport": "SUPPORTED",
+          "triggers": [
+            {
+              "trigger": "BEFORE_ATTACK",
+              "effects": [
+                {
+                  "type": "discard_energy",
+                  "target": "ALL_OWN_POKEMON",
+                  "amount": 60,
+                  "minimum": 0,
+                  "bind": "crush-energy"
+                }
+              ]
+            }
+          ],
+          "effects": [
+            {
+              "type": "damage_per_bound",
+              "target": "OPPONENT_ACTIVE",
+              "amount": 20,
+              "bind": "crush-energy"
+            }
+          ]
+        }
+      ],
+      "abilities": [
+        {
+          "id": "delta-control",
+          "nameZh": "德尔塔控制",
+          "kind": "ACTIVATED_ONCE_PER_TURN",
+          "effectSupport": "SUPPORTED",
+          "triggers": [
+            {
+              "trigger": "ONCE_PER_TURN",
+              "conditions": [
+                {
+                  "type": "NOT",
+                  "children": [
+                    {
+                      "type": "HAS_STATUS",
+                      "target": "SELF",
+                      "status": "ANY"
+                    }
+                  ]
+                }
+              ],
+              "effects": [
+                {
+                  "type": "search_deck",
+                  "target": "DECK",
+                  "amount": 1,
+                  "minimum": 1,
+                  "top_count": 4,
+                  "reveal": false,
+                  "remainder": "KEEP_ORDER"
+                },
+                {
+                  "type": "reorder_top_deck",
+                  "target": "DECK",
+                  "top_count": 3,
+                  "amount": 3,
+                  "minimum": 3,
+                  "destination": "DECK_BOTTOM"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "pokemonType": "LIGHTNING"
+    },
+    {
+      "id": "me5-5c_en_014",
+      "kind": "POKEMON",
+      "hitPoints": 80,
+      "retreatCost": 0,
+      "evolvesFromDefinitionId": null,
+      "weakness": {
+        "type": "LIGHTNING",
+        "multiplier": 2
+      },
+      "resistance": {
+        "type": "FIGHTING",
+        "amount": 20
+      },
+      "prizeCards": 1,
+      "pokemonName": "Crobat G",
+      "pokemonType": "PSYCHIC",
+      "attacks": [
+        {
+          "id": "toxic-fang",
+          "nameZh": "剧毒牙",
+          "energyCost": {
+            "PSYCHIC": 1,
+            "COLORLESS": 1
+          },
+          "baseDamage": 0,
+          "damageType": "PSYCHIC",
+          "effectSupport": "SUPPORTED",
+          "triggers": [
+            {
+              "trigger": "AFTER_ATTACK",
+              "effects": [
+                {
+                  "type": "poison",
+                  "target": "OPPONENT_ACTIVE",
+                  "counters": 2
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "abilities": [
+        {
+          "id": "flash-bite",
+          "nameZh": "闪现咬",
+          "kind": "TRIGGERED",
+          "effectSupport": "SUPPORTED",
+          "eventPolicy": {
+            "trigger": "ON_ENTER_PLAY",
+            "watch": "SELF",
+            "source": "HAND",
+            "optional": true,
+            "usage": "NONE"
+          },
+          "triggers": [
+            {
+              "trigger": "ON_ENTER_PLAY",
+              "conditions": [
+                {
+                  "type": "TURN_STATE",
+                  "target": "SELF",
+                  "value": "ACTOR_TURN"
+                }
+              ],
+              "effects": [
+                {
+                  "type": "damage_counter",
+                  "target": "SELECT_OPPONENT_POKEMON",
+                  "distribution": "EXACT",
+                  "amount": 1,
+                  "target_scope": "OPPONENT_FIELD",
+                  "min_targets": 1,
+                  "max_targets": 1
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "me5-5c_en_002",
+      "kind": "POKEMON",
+      "hitPoints": 120,
+      "retreatCost": 3,
+      "evolvesFromDefinitionId": "bw11_en_018",
+      "weakness": {
+        "type": "WATER",
+        "multiplier": 2
+      },
+      "resistance": {
+        "type": "FIGHTING",
+        "amount": 30
+      },
+      "prizeCards": 1,
+      "pokemonName": "Charizard",
+      "evolvesFromName": "Charmeleon",
+      "pokemonType": "FIRE",
+      "attacks": [
+        {
+          "id": "fire-spin",
+          "nameZh": "火焰旋涡",
+          "energyCost": {
+            "FIRE": 4
+          },
+          "baseDamage": 100,
+          "damageType": "FIRE",
+          "effectSupport": "SUPPORTED",
+          "useRequirement": {
+            "type": "TWO_ATTACHED_ENERGY_CARDS"
+          },
+          "triggers": [
+            {
+              "trigger": "BEFORE_ATTACK",
+              "effects": [
+                {
+                  "type": "discard_energy",
+                  "target": "SELF",
+                  "amount": 2,
+                  "minimum": 2
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "abilities": [
+        {
+          "id": "energy-burn",
+          "nameZh": "能量燃烧",
+          "kind": "ACTIVATED_UNLIMITED",
+          "effectSupport": "SUPPORTED",
+          "triggers": [
+            {
+              "trigger": "ON_ACTIVATE",
+              "conditions": [
+                {
+                  "type": "NOT",
+                  "children": [
+                    {
+                      "type": "HAS_STATUS",
+                      "target": "SELF",
+                      "status": "ASLEEP"
+                    }
+                  ]
+                },
+                {
+                  "type": "NOT",
+                  "children": [
+                    {
+                      "type": "HAS_STATUS",
+                      "target": "SELF",
+                      "status": "CONFUSED"
+                    }
+                  ]
+                },
+                {
+                  "type": "NOT",
+                  "children": [
+                    {
+                      "type": "HAS_STATUS",
+                      "target": "SELF",
+                      "status": "PARALYZED"
+                    }
+                  ]
+                }
+              ],
+              "effects": [
+                {
+                  "type": "burn_attached_energy",
+                  "target": "SELF"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "me5-5c_en_012",
+      "kind": "POKEMON",
+      "hitPoints": 120,
+      "retreatCost": 3,
+      "evolvesFromDefinitionId": null,
+      "weakness": {
+        "type": "LIGHTNING",
+        "multiplier": 2
+      },
+      "resistance": null,
+      "prizeCards": 1,
+      "pokemonName": "Palkia",
+      "pokemonType": "WATER",
+      "attacks": [
+        {
+          "id": "hydro-reflect",
+          "nameZh": "水炮反射",
+          "energyCost": {
+            "WATER": 3
+          },
+          "baseDamage": 60,
+          "damageType": "WATER",
+          "effectSupport": "SUPPORTED",
+          "triggers": [
+            {
+              "trigger": "AFTER_ATTACK",
+              "effects": [
+                {
+                  "type": "choice",
+                  "optional": true,
+                  "effects": [
+                    {
+                      "type": "move_energy",
+                      "target": "SELF",
+                      "all": true,
+                      "destination_scope": "OWN_BENCH",
+                      "distribution": "ANY"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "abilities": [
+        {
+          "id": "restructure",
+          "nameZh": "重建",
+          "kind": "ACTIVATED_ONCE_PER_TURN",
+          "effectSupport": "SUPPORTED",
+          "triggers": [
+            {
+              "trigger": "ONCE_PER_TURN",
+              "conditions": [
+                {
+                  "type": "NOT",
+                  "children": [
+                    {
+                      "type": "HAS_STATUS",
+                      "target": "SELF",
+                      "status": "ANY"
+                    }
+                  ]
+                }
+              ],
+              "effects": [
+                {
+                  "type": "switch",
+                  "target": "SELECT_OWN_POKEMON",
+                  "chooser": "OPPONENT"
+                },
+                {
+                  "type": "gust",
+                  "target": "SELECT_OPPONENT_POKEMON"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "printedRules": "LEVEL_UP"
+    },
+    {
+      "id": "me5-5c_en_013",
+      "kind": "POKEMON",
+      "hitPoints": 70,
+      "retreatCost": 1,
+      "evolvesFromDefinitionId": null,
+      "weakness": null,
+      "resistance": null,
+      "prizeCards": 1,
+      "pokemonName": "Uxie",
+      "pokemonType": "PSYCHIC",
+      "attacks": [
+        {
+          "id": "psychic-restore",
+          "nameZh": "精神还原",
+          "energyCost": {
+            "COLORLESS": 1
+          },
+          "baseDamage": 20,
+          "damageType": "PSYCHIC",
+          "effectSupport": "SUPPORTED",
+          "triggers": [
+            {
+              "trigger": "AFTER_ATTACK",
+              "effects": [
+                {
+                  "type": "choice",
+                  "optional": true,
+                  "effects": [
+                    {
+                      "type": "return_self_to_bottom_ordered",
+                      "target": "SELF"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "abilities": [
+        {
+          "id": "set-up",
+          "nameZh": "设置",
+          "kind": "TRIGGERED",
+          "effectSupport": "SUPPORTED",
+          "eventPolicy": {
+            "trigger": "ON_ENTER_PLAY",
+            "watch": "SELF",
+            "source": "HAND",
+            "optional": true,
+            "usage": "NONE"
+          },
+          "triggers": [
+            {
+              "trigger": "ON_ENTER_PLAY",
+              "conditions": [
+                {
+                  "type": "TURN_STATE",
+                  "target": "SELF",
+                  "value": "ACTOR_TURN"
+                }
+              ],
+              "effects": [
+                {
+                  "type": "draw_until",
+                  "target": "SELF",
+                  "amount": 7
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "me5-5c_en_015",
+      "kind": "POKEMON",
+      "hitPoints": 130,
+      "retreatCost": 0,
+      "evolvesFromDefinitionId": "me2_en_055",
+      "weakness": {
+        "type": "DARKNESS",
+        "multiplier": 2
+      },
+      "resistance": {
+        "type": "COLORLESS",
+        "amount": 20
+      },
+      "prizeCards": 1,
+      "pokemonName": "Gengar",
+      "evolvesFromName": "Haunter",
+      "pokemonType": "PSYCHIC",
+      "attacks": [
+        {
+          "id": "hurl-into-darkness",
+          "nameZh": "打入黑暗",
+          "energyCost": {
+            "PSYCHIC": 1
+          },
+          "baseDamage": 0,
+          "damageType": "PSYCHIC",
+          "effectSupport": "SUPPORTED",
+          "triggers": [
+            {
+              "trigger": "AFTER_ATTACK",
+              "effects": [
+                {
+                  "type": "lost_zone_hand_pokemon_per_psychic_energy",
+                  "target": "OPPONENT_ACTIVE"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "cursed-drop",
+          "nameZh": "咒术水滴",
+          "energyCost": {
+            "PSYCHIC": 1,
+            "COLORLESS": 1
+          },
+          "baseDamage": 0,
+          "damageType": "PSYCHIC",
+          "effectSupport": "SUPPORTED",
+          "triggers": [
+            {
+              "trigger": "AFTER_ATTACK",
+              "effects": [
+                {
+                  "type": "damage_counter",
+                  "target": "SELECT_OPPONENT_POKEMON",
+                  "amount": 4,
+                  "distribution": "EXACT",
+                  "target_scope": "OPPONENT_FIELD",
+                  "min_targets": 1,
+                  "max_targets": 4
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "abilities": [
+        {
+          "id": "catastrophe",
+          "nameZh": "灾变",
+          "kind": "PASSIVE",
+          "effectSupport": "SUPPORTED",
+          "effects": [
+            {
+              "type": "knockout_pokemon_to_lost_zone",
+              "target": "SELF"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "me5-5c_en_016",
+      "kind": "POKEMON",
+      "hitPoints": 150,
+      "retreatCost": 2,
+      "evolvesFromDefinitionId": null,
+      "weakness": {
+        "type": "PSYCHIC",
+        "multiplier": 2
+      },
+      "resistance": null,
+      "prizeCards": 2,
+      "pokemonName": "Darkrai & Cresselia LEGEND",
+      "attacks": [],
+      "pokemonType": "PSYCHIC",
+      "printedRules": "LEGEND_TOP"
+    },
+    {
+      "id": "me5-5c_en_017",
+      "kind": "POKEMON",
+      "hitPoints": 150,
+      "retreatCost": 2,
+      "evolvesFromDefinitionId": null,
+      "weakness": {
+        "type": "PSYCHIC",
+        "multiplier": 2
+      },
+      "resistance": null,
+      "prizeCards": 2,
+      "pokemonName": "Darkrai & Cresselia LEGEND",
+      "attacks": [
+        {
+          "id": "darkrai-cresselia-lost-crisis",
+          "nameZh": "迷失危机",
+          "baseDamage": 100,
+          "energyCost": {
+            "DARKNESS": 2,
+            "COLORLESS": 2
+          },
+          "triggers": [
+            {
+              "trigger": "AFTER_ATTACK",
+              "effects": [
+                {
+                  "type": "attached_energy_to_lost_zone",
+                  "target": "SELF",
+                  "amount": 2,
+                  "minimum": 2,
+                  "count_mode": "UNITS"
+                }
+              ]
+            }
+          ],
+          "effectSupport": "SUPPORTED"
+        },
+        {
+          "id": "moons-invite",
+          "nameZh": "月之邀约",
+          "baseDamage": 0,
+          "energyCost": {
+            "PSYCHIC": 1
+          },
+          "triggers": [
+            {
+              "trigger": "AFTER_ATTACK",
+              "effects": [
+                {
+                  "type": "redistribute_opponent_damage_counters",
+                  "target": "ALL_OPPONENT_POKEMON",
+                  "optional": true
+                }
+              ]
+            }
+          ],
+          "effectSupport": "SUPPORTED"
+        }
+      ],
+      "pokemonType": "PSYCHIC",
+      "printedRules": "LEGEND_BOTTOM"
+    }
+  ]
+}

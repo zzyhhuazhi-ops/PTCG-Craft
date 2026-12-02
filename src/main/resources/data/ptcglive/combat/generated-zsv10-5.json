@@ -903,6 +903,53 @@
       ]
     },
     {
+      "id": "zsv10-5_en_021",
+      "kind": "POKEMON",
+      "hitPoints": 170,
+      "retreatCost": 3,
+      "evolvesFromDefinitionId": "zsv10-5_en_020",
+      "weakness": {
+        "type": "LIGHTNING",
+        "multiplier": 2
+      },
+      "resistance": null,
+      "prizeCards": 1,
+      "pokemonName": "Seismitoad",
+      "evolvesFromName": "Palpitoad",
+      "pokemonType": "WATER",
+      "attacks": [
+        {
+          "id": "round",
+          "nameZh": "轮唱",
+          "energyCost": {
+            "COLORLESS": 3
+          },
+          "baseDamage": 0,
+          "damageType": "WATER",
+          "effectSupport": "SUPPORTED",
+          "effects": [
+            {
+              "type": "damage_per_pokemon",
+              "target": "ALL_OWN_POKEMON",
+              "amount": 70,
+              "attack_id": "round"
+            }
+          ]
+        },
+        {
+          "id": "hyper-voice",
+          "nameZh": "巨声",
+          "energyCost": {
+            "WATER": 1,
+            "COLORLESS": 3
+          },
+          "baseDamage": 160,
+          "damageType": "WATER",
+          "effectSupport": "SUPPORTED"
+        }
+      ]
+    },
+    {
       "id": "zsv10-5_en_022",
       "kind": "POKEMON",
       "hitPoints": 100,
@@ -6108,6 +6155,82 @@
       ]
     },
     {
+      "id": "zsv10-5_en_134",
+      "kind": "POKEMON",
+      "hitPoints": 160,
+      "retreatCost": 3,
+      "evolvesFromDefinitionId": "zsv10-5_en_055",
+      "weakness": {
+        "type": "FIGHTING",
+        "multiplier": 2
+      },
+      "resistance": null,
+      "prizeCards": 1,
+      "pokemonName": "Scolipede",
+      "evolvesFromName": "Whirlipede",
+      "pokemonType": "DARKNESS",
+      "attacks": [
+        {
+          "id": "venoshock",
+          "nameZh": "毒液冲击",
+          "energyCost": {
+            "DARKNESS": 1,
+            "COLORLESS": 1
+          },
+          "baseDamage": 90,
+          "damageType": "DARKNESS",
+          "effectSupport": "SUPPORTED",
+          "effects": [
+            {
+              "type": "conditional",
+              "conditions": [
+                {
+                  "type": "HAS_STATUS",
+                  "target": "OPPONENT_ACTIVE",
+                  "status": "POISONED"
+                }
+              ],
+              "effects": [
+                {
+                  "type": "damage",
+                  "target": "OPPONENT_ACTIVE",
+                  "amount": 90
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "abilities": [
+        {
+          "id": "poison-point",
+          "nameZh": "毒刺",
+          "kind": "TRIGGERED",
+          "eventPolicy": {
+            "trigger": "ON_DAMAGE",
+            "from": "OPPONENT_ATTACK",
+            "activeOnly": true,
+            "lethalOnly": false,
+            "optional": false,
+            "usage": "NONE"
+          },
+          "triggers": [
+            {
+              "trigger": "ON_DAMAGE",
+              "conditions": [],
+              "effects": [
+                {
+                  "type": "poison",
+                  "target": "ATTACKING_POKEMON"
+                }
+              ]
+            }
+          ],
+          "effectSupport": "SUPPORTED"
+        }
+      ]
+    },
+    {
       "id": "zsv10-5_en_135",
       "kind": "POKEMON",
       "hitPoints": 70,
@@ -7917,53 +8040,6 @@
               "amount": 50
             }
           ]
-        }
-      ]
-    },
-    {
-      "id": "zsv10-5_en_021",
-      "kind": "POKEMON",
-      "hitPoints": 170,
-      "retreatCost": 3,
-      "evolvesFromDefinitionId": "zsv10-5_en_020",
-      "weakness": {
-        "type": "LIGHTNING",
-        "multiplier": 2
-      },
-      "resistance": null,
-      "prizeCards": 1,
-      "pokemonName": "Seismitoad",
-      "evolvesFromName": "Palpitoad",
-      "pokemonType": "WATER",
-      "attacks": [
-        {
-          "id": "round",
-          "nameZh": "轮唱",
-          "energyCost": {
-            "COLORLESS": 3
-          },
-          "baseDamage": 0,
-          "damageType": "WATER",
-          "effectSupport": "SUPPORTED",
-          "effects": [
-            {
-              "type": "damage_per_pokemon",
-              "target": "ALL_OWN_POKEMON",
-              "amount": 70,
-              "attack_id": "round"
-            }
-          ]
-        },
-        {
-          "id": "hyper-voice",
-          "nameZh": "巨声",
-          "energyCost": {
-            "WATER": 1,
-            "COLORLESS": 3
-          },
-          "baseDamage": 160,
-          "damageType": "WATER",
-          "effectSupport": "SUPPORTED"
         }
       ]
     }

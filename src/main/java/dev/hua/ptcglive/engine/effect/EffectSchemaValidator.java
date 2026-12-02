@@ -240,6 +240,18 @@ public final class EffectSchemaValidator {
             }
             case "turn_choose_next_coin" -> TurnCoinChoice.validate(effect);
             case "turn_gx_permission" -> TurnGxPermission.from(effect);
+            case "lost_zone_hand_pokemon_per_psychic_energy" -> {
+                if(effect.target()!=EffectTarget.OPPONENT_ACTIVE||!effect.arguments().isEmpty()||!effect.conditions().isEmpty()||!effect.effects().isEmpty())
+                    throw new IllegalArgumentException("须查看对手手牌并按自身超能量数选择宝可梦");
+            }
+            case "return_self_to_bottom_ordered" -> {
+                if(effect.target()!=EffectTarget.SELF||!effect.arguments().isEmpty()||!effect.conditions().isEmpty()||!effect.effects().isEmpty())
+                    throw new IllegalArgumentException("须将自身及全部附着卡排序放入牌库底");
+            }
+            case "burn_attached_energy" -> {
+                if(effect.target()!=EffectTarget.SELF||!effect.arguments().isEmpty()||!effect.conditions().isEmpty()||!effect.effects().isEmpty())
+                    throw new IllegalArgumentException("能量燃烧仅允许自身已附着能量");
+            }
             case "remove_attack_effects" -> RemoveAttackEffects.both(effect);
             case "turn_ability_suppression" -> TurnAbilitySuppression.validate(effect);
             case "turn_attack_bonus" -> TurnAttackBonus.from(effect);

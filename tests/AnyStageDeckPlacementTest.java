@@ -92,7 +92,7 @@ public final class AnyStageDeckPlacementTest {
         var outcomes=new HashSet<Integer>();boolean evolution=false;
         for(int seed=0;seed<150&&(outcomes.size()<3||!evolution);seed++){
             var m=game(a,seed,List.of());var deck=m.privateView(A).deck();int rng=m.randomTranscript().size();m.attack(A,a.id());var flips=m.randomTranscript().subList(rng,m.randomTranscript().size());check(flips.size()==2,"Coin branch consumed extra RNG before selection");int heads=(int)flips.stream().filter(x->x.result()==0).count();outcomes.add(heads);
-            if(heads==2){var p=m.effectCardPrompt(A);check(p.inspectedCards().isEmpty()&&p.maximum()==1,"Whole deck search misreported a top window");var card=p.candidates().stream().filter(c->c.definitionId().equals("stage2")).findFirst().orElseThrow();submit(m,List.of(card));evolution=true;check(m.benchPokemonView(A).size()==1&&m.randomTranscript().size()>rng+2,"Two heads did not place Evolution and shuffle");}
+            if(heads==2){var p=m.effectCardPrompt(A);check(new HashSet<>(p.inspectedCards()).equals(new HashSet<>(m.privateView(A).deck()))&&p.maximum()==1,"Owner must see the entire searchable deck with only eligible candidates enabled");var card=p.candidates().stream().filter(c->c.definitionId().equals("stage2")).findFirst().orElseThrow();submit(m,List.of(card));evolution=true;check(m.benchPokemonView(A).size()==1&&m.randomTranscript().size()>rng+2,"Two heads did not place Evolution and shuffle");}
             else check(!m.hasPendingEffectChoice()&&deck.equals(m.privateView(A).deck())&&m.benchPokemonView(A).isEmpty(),"Failed coin branch inspected/moved/shuffled deck");
         }check(outcomes.size()==3&&evolution,"Coin outcomes not covered");
     }

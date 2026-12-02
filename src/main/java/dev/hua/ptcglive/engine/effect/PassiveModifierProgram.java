@@ -263,7 +263,7 @@ public final class PassiveModifierProgram {
                 PassiveRuleProgram.validate(effect);return;
             }
             if(effect.type().equals("knockout_pokemon_to_lost_zone")) {
-                if(source!=Source.STADIUM||depth!=0)throw new IllegalArgumentException("击倒宝可梦送入放逐区须为场地根规则");
+                if(!Set.of(Source.STADIUM,Source.ABILITY).contains(source)||depth!=0)throw new IllegalArgumentException("击倒放逐须来自场地或战斗位特性");
                 PassiveRuleProgram.validate(effect);return;
             }
             if(effect.type().equals("discard_from_field_to_hand")) {
@@ -282,7 +282,8 @@ public final class PassiveModifierProgram {
                 PassiveRuleProgram.validate(effect);return;
             }
             if(effect.type().equals("pokemon_type_override")) {
-                if(source!=Source.TOOL||depth!=0)throw new IllegalArgumentException("属性记忆碟只允许附着道具根规则");
+                Source required=effect.arguments().containsKey("hand_basic_energy_types")?Source.ABILITY:Source.TOOL;
+                if(source!=required||depth!=0)throw new IllegalArgumentException("属性替换的来源或时点无效");
                 PassiveRuleProgram.validate(effect);return;
             }
             if(effect.type().equals("prevent_checkup_recovery")&&effect.target()==EffectTarget.SELF) {

@@ -190,7 +190,8 @@ public final class BundledCombatData {
             optionalString(item,"pokemonType")==null?null:EnergyType.valueOf(item.get("pokemonType").getAsString()),
             optionalString(item, "pokemonName"), optionalString(item, "evolvesFromName"),
             item.has("placementRule")?dev.hua.ptcglive.engine.field.PokemonPlacementRule.valueOf(item.get("placementRule").getAsString()):dev.hua.ptcglive.engine.field.PokemonPlacementRule.ANY_EFFECT,
-            item.has("printedRules")?dev.hua.ptcglive.engine.field.PokemonPrintedRules.valueOf(item.get("printedRules").getAsString()):dev.hua.ptcglive.engine.field.PokemonPrintedRules.STANDARD);
+            item.has("printedRules")?dev.hua.ptcglive.engine.field.PokemonPrintedRules.valueOf(item.get("printedRules").getAsString()):dev.hua.ptcglive.engine.field.PokemonPrintedRules.STANDARD,
+            optionalString(item,"stageTwoBaseName"));
     }
     public static AbilityDefinition ability(JsonObject item, EffectRegistry effectRegistry) {
         if (item.has("endsTurn") && (!item.get("endsTurn").isJsonPrimitive() || !item.getAsJsonPrimitive("endsTurn").isBoolean()))
@@ -284,6 +285,7 @@ public final class BundledCombatData {
         var type=dev.hua.ptcglive.engine.field.AttackUseRequirement.Type.valueOf(value.get("type").getAsString());
         var fields=value.entrySet().stream().map(java.util.Map.Entry::getKey).collect(java.util.stream.Collectors.toSet());
         if(type==dev.hua.ptcglive.engine.field.AttackUseRequirement.Type.NO_SUPPORTER_IN_DISCARD
+            ||type==dev.hua.ptcglive.engine.field.AttackUseRequirement.Type.TWO_ATTACHED_ENERGY_CARDS
             ||type==dev.hua.ptcglive.engine.field.AttackUseRequirement.Type.LOST_ZONE_TEN_CARDS) {
             if(!fields.equals(java.util.Set.of("type")))throw new IllegalArgumentException("区域数量条件仅接受 type");
             return new dev.hua.ptcglive.engine.field.AttackUseRequirement(type,null,null);

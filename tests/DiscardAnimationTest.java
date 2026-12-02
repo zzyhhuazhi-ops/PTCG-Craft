@@ -17,6 +17,11 @@ public final class DiscardAnimationTest {
         check(DiscardAnimation.claim(before,after,"same",origins,claimed)==null,"duplicate instance claimed");
         check(DiscardAnimation.claim(after,after,"same",origins,new HashSet<>())==null,"old pile replayed");
         check(DiscardAnimation.flat(from,to,0).equals(from),"wrong departure");
+        check(Math.abs(DiscardAnimation.progress(1000./30)-.64)<.04,"missed first visible flight sample");
+        check(DiscardAnimation.progress(2000./30)>.94,"late approach to pile");
+        var contact=DiscardAnimation.flat(from,to,100);
+        var rebound=DiscardAnimation.flat(from,to,4000./30);
+        check(contact.equals(to)&&rebound.x()>to.x()&&rebound.x()-to.x()<=3,"missing or excessive settling motion");
         for(int fps:new int[]{30,60,120})for(int frame=0;frame<=fps;frame++){
             double ms=frame*1000./fps,p=DiscardAnimation.progress(ms);
             check(p>=0&&p<=1,"overshot landing");

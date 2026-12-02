@@ -20,13 +20,40 @@ public final class SwitchAnimationTest {
         check(!SwitchAnimation.applies(new Cue(Kind.MOVE,seat,b,0,"战斗位→备战区·替补","b")),"only confirmed incoming replacement");
         var from=new Rect(450,430,75,100);var stage=new Rect(400,180,210,300);var to=new Rect(470,320,90,125);
         check(SwitchAnimation.outgoingTime(1000)==0,"outgoing card holds during reveal");
-        check(SwitchAnimation.landing(1000)==0&&SwitchAnimation.landing(1600)==1,"exact landing boundaries");
         check(SwitchAnimation.reveal(from,stage,0).bounds().equals(from),"origin preserved");
-        check(SwitchAnimation.flatLanding(stage,to,1600).bounds().equals(to),"final bounds preserved");
+        var held=SwitchAnimation.heldFace(stage);
+        check(SwitchAnimation.shrinkToHold(stage,held,1000).bounds().equals(stage),"hold starts at reveal");
+        check(SwitchAnimation.shrinkToHold(stage,held,1300).bounds().equals(held)&&held.y()+held.height()/2<stage.y()+stage.height()/2,
+            "smaller face hangs above reveal center");
+        check(SwitchAnimation.effectDrop(1390)==0&&SwitchAnimation.effectDrop(1555)==1,"short drop ends before handoff");
         check(SwitchAnimation.replacementReveal(from,stage,0).bounds().equals(from),"replacement origin");
-        check(SwitchAnimation.replacementReveal(from,stage,350).bounds().equals(stage),"replacement face at stage");
-        check(SwitchAnimation.replacementLift(1000)==0&&Math.abs(SwitchAnimation.replacementLift(1600))<1e-8,"replacement lift endpoints");
-        check(SwitchAnimation.replacementLift(1300)>1,"replacement rises before landing");
+        check(SwitchAnimation.replacementReveal(from,stage,700).bounds().equals(stage),"replacement face fully settled on stage");
+        check(!SwitchAnimation.replacementReveal(from,stage,133).front()&&SwitchAnimation.replacementReveal(from,stage,167).front()
+            &&!SwitchAnimation.replacementReveal(from,stage,233).front(),"two back flashes before reveal");
+        check(SwitchAnimation.replacementReveal(from,stage,267).drawnWidth()<stage.width()*.04,"flash at second edge");
+        var crest=SwitchAnimation.replacementHold(to,stage,720);
+        check(crest.height()>to.height()*1.49&&crest.y()+crest.height()/2<to.y(),"raised above destination");
+        check(SwitchAnimation.replacementHold(new Rect(10,4,50,90),stage,720).y()>=50,"far card clears top HUD");
+        check(SwitchAnimation.replacementRise(1000)==0&&SwitchAnimation.replacementRise(1250)==1,"rise finishes before drop");
+        check(SwitchAnimation.replacementDrop(1300)==0&&SwitchAnimation.replacementDrop(1550)==1,"settled before handoff");
+        check(SwitchAnimation.landingLight(1400)==0&&SwitchAnimation.landingLight(1500)>.9&&SwitchAnimation.landingLight(1800)==0,
+            "landing outline outlasts contact then clears");
+        for(boolean low:new boolean[]{false,true}){
+            int[] white={0};
+            SwitchAnimation.replacementGlow((x,y,c)->{throw new AssertionError("flash before second back turns");},stage,233,low);
+            SwitchAnimation.replacementGlow((x,y,c)->{
+                if((c&0xFFFFFF)==0xFFFFFF)white[0]=Math.max(white[0],c>>>24);
+            },stage,267,low);
+            check(white[0]>=250,"edge-on replacement uncovers a white flash");
+            int[] peak={0},tail={0};
+            SwitchAnimation.glow((x,y,c)->peak[0]=Math.max(peak[0],c>>>24),stage,400,low);
+            SwitchAnimation.glow((x,y,c)->tail[0]=Math.max(tail[0],c>>>24),stage,750,low);
+            check(peak[0]>=245&&tail[0]>0&&tail[0]<115,"white crest precedes a faint tail");
+            SwitchAnimation.glow((x,y,c)->{throw new AssertionError("ring outlived reveal");},stage,900,low);
+        }
+        check(!SwitchAnimation.reveal(from,stage,150).front()&&SwitchAnimation.reveal(from,stage,200).front()
+            &&!SwitchAnimation.reveal(from,stage,250).front()&&SwitchAnimation.reveal(from,stage,350).front(),"two complete visible turns");
+        check(SwitchAnimation.reveal(from,stage,300).drawnWidth()<stage.width()*.04,"second turn crosses edge on");
         for(boolean low:new boolean[]{false,true})for(int fps:new int[]{30,60,120})for(int i=0;i<=fps*2;i++){
             double ms=i*1000./fps;int[] count={0};
             SwitchAnimation.glow((x,y,c)->{check(Double.isFinite(x+y),"finite mesh");count[0]++;},stage,ms,low);

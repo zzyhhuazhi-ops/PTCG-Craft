@@ -9,7 +9,7 @@ final class BattleEffectMesh {
     @FunctionalInterface interface Sink { void vertex(double x,double y,int color); }
     private BattleEffectMesh(){}
     private static int opacity(int color,double a){return ((int)Math.round((color>>>24)*Math.clamp(a,0,1))<<24)|(color&0xFFFFFF);}
-    private static void band(Sink out,double x,double y,double rx,double ry,double inner,double outer,int inside,int outside){
+    static void band(Sink out,double x,double y,double rx,double ry,double inner,double outer,int inside,int outside){
         for(int i=0;i<SEGMENTS;i++){
             out.vertex(x+X[i]*rx*inner,y+Y[i]*ry*inner,inside);
             out.vertex(x+X[i+1]*rx*inner,y+Y[i+1]*ry*inner,inside);
@@ -56,6 +56,28 @@ final class BattleEffectMesh {
         band(out,x,y,outer,outer*squash,a,b,opacity(color,0),color);
         band(out,x,y,outer,outer*squash,b,d,color,color);
         band(out,x,y,outer,outer*squash,d,1,color,opacity(color,0));
+    }
+    static void arc(Sink out,double x,double y,double radius,double start,double sweep,double thickness,int color){
+        if(radius<=0||sweep<=0||thickness<=0||(color>>>24)==0)return;
+        int segments=Math.min(64,Math.max(8,(int)Math.ceil(sweep*radius/4)));
+        double inner=Math.max(0,radius-thickness/2),outer=radius+thickness/2;
+        int clear=opacity(color,0);
+        for(int i=0;i<segments;i++){
+            double a=start+sweep*i/segments,b=start+sweep*(i+1)/segments;
+            double ax=Math.cos(a),ay=Math.sin(a),bx=Math.cos(b),by=Math.sin(b);
+            out.vertex(x+ax*(inner-1),y+ay*(inner-1),clear);
+            out.vertex(x+bx*(inner-1),y+by*(inner-1),clear);
+            out.vertex(x+bx*inner,y+by*inner,color);
+            out.vertex(x+ax*inner,y+ay*inner,color);
+            out.vertex(x+ax*inner,y+ay*inner,color);
+            out.vertex(x+bx*inner,y+by*inner,color);
+            out.vertex(x+bx*outer,y+by*outer,color);
+            out.vertex(x+ax*outer,y+ay*outer,color);
+            out.vertex(x+ax*outer,y+ay*outer,color);
+            out.vertex(x+bx*outer,y+by*outer,color);
+            out.vertex(x+bx*(outer+1),y+by*(outer+1),clear);
+            out.vertex(x+ax*(outer+1),y+ay*(outer+1),clear);
+        }
     }
     static void line(Sink out,double x,double y,double tx,double ty,double width,int color){
         double length=Math.hypot(tx-x,ty-y);
