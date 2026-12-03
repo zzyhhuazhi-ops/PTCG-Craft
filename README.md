@@ -15,6 +15,12 @@
 
 </div>
 
+## 0.8.23 · 对战聊天、奖杯与 392 款卡套
+
+真人对战可在局内私聊。战胜玩家或 AI 可获得 1 个奖杯，10 个奖杯可在手机装扮商店永久解锁一款卡套，再到卡盒中装备。392 款卡套图案已内置。
+
+[下载 0.8.23 模组（JAR）](https://github.com/zzyhhuazhi-ops/PTCG-Craft/releases/download/v0.8.23/ptcg-craft-0.8.23.jar) · [查看 0.8.13 至 0.8.23 的完整更新说明](https://github.com/zzyhhuazhi-ops/PTCG-Craft/releases/tag/v0.8.23)
+
 ## 0.8.15 · 招式拿取多张奖赏
 
 招式效果与击倒奖赏均可多选后一次确认。奖赏紧接着洗回牌库时，持牌者也会先看到各张正面。[更新说明](CHANGELOG-0.8.15.md) · [下载模组](https://github.com/zzyhhuazhi-ops/PTCG-Craft/releases/tag/v0.8.15)
